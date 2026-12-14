@@ -1,5 +1,5 @@
 {
-  "updatedAt": 1797237899035,
+  "updatedAt": 1797240085244,
   "subs": [
     {
       "endpoint": "https://web.push.apple.com/QNnP0_OJh2D278Le9_o7wpmKGrFWH0ZwaS1V3Ys4zfBOCPT4arV5AzK7VZePopsPp6TTKQk-ovaYnaOSRGMeBzyZrfuonOgUMO32GsSlb7QxRQ6H7bZeFMa_W4e0OpIF2uQETFoVQ-KOeYh4EAZOmTaMVwBn2GBwoCygQIoJTOw",
@@ -89,7 +89,7 @@
       "date": "2026-12-20",
       "time": "",
       "location": "",
-      "isDeadline": false,
+      "isDeadline": true,
       "reminders": [
         1440,
         120
