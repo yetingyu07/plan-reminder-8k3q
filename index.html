@@ -149,6 +149,11 @@ nav.tabbar svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width
 .evt .updbadge{float:right;margin-right:10px;font-size:11px;color:#2f6ea8;background:#e6f0fb;border-radius:6px;padding:2px 7px}
 .evt .phchip{display:inline-block;margin-bottom:6px;font-size:11px;color:#4a5560;background:#eef1f6;border-radius:6px;padding:2px 7px}
 .evt .phchip b{color:#2f6ea8;font-weight:600}
+#ocrPick{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:-2px 2px 10px}
+#ocrPick[hidden]{display:none}
+#ocrPick .pkq{font-size:12px;color:var(--muted);width:100%}
+#ocrPick button{font-size:12.5px;padding:6px 10px;border-radius:999px;border:1px solid var(--line);background:#fff;color:var(--text)}
+#ocrPick button.on{background:#e6f0fb;border-color:#a9c8ea;color:#2f6ea8;font-weight:600}
 .updbox{margin-top:8px;font-size:11.5px;color:#2f6ea8;background:#eaf3fd;border-radius:8px;padding:7px 9px;line-height:1.55}
 .updbox b{color:#1f5b8f}
 .updbox .toNew{display:inline-block;margin-top:6px;margin-left:0;font-size:11.5px;color:#2f6ea8;background:#fff;border:1px solid #bdd7f2;border-radius:8px;padding:3px 9px}
@@ -210,6 +215,7 @@ nav.tabbar svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width
       </div>
       <input type="file" id="ocrFile" accept="image/*" multiple hidden>
       <p class="hint" id="ocrState" style="margin:-2px 2px 10px" hidden></p>
+      <div id="ocrPick" hidden></div>
       <label class="field">
         <span>消息内容（也可以整段粘贴群里的话）</span>
         <textarea id="pasteBox" placeholder="例：【课堂派】《机器人学》第7章作业已发布，截止 12月18日 23:59，请及时提交&#10;或：本周四下午3点半在实验楼A302开班会，请提前10分钟到。"></textarea>
@@ -594,8 +600,9 @@ const APP_RULES = [
   { app: "学习通", emoji: "📖", lit: ["学习通", "超星"], weak: ["签到", "章节", "考试", "作业", "讨论"], min: 4 },
   { app: "雨课堂", emoji: "🌧", lit: ["雨课堂"], weak: ["弹幕", "随堂练习", "扫码签到", "投票"], min: 4 },
   { app: "中国大学MOOC", emoji: "🎓", lit: ["中国大学MOOC", "中国大学mooc", "icourse163", "慕课网", "imooc", "学堂在线"],
-    strong: ["学生互评", "单元测验", "课程大纲", "课时"],
-    weak: ["慕课", "MOOC", "单元作业", "互评", "讨论区", "考核", "进入测验", "自测题", "总评", "课件"] },
+    strong: ["测验与作业", "单元测验", "进入测验", "进入作业", "进入考试", "学生互评", "批改方式", "有效测验成绩",
+      "查看答卷", "再次测验", "测验限时", "题目数量", "提交次数", "SPOC学校专有课程", "小慕", "练习室", "已学"],
+    weak: ["慕课", "MOOC", "互评", "考核", "总评", "单元作业", "讨论区", "课件", "公告", "讨论", "学分", "参加", "得分", "小节", "成绩公布", "自测题", "限时"] },
   { app: "智慧树", emoji: "🌳", lit: ["智慧树", "知到"], weak: ["见面课", "章节测验", "学习进度"], min: 4 },
   { app: "慕课", emoji: "🎓", strong: ["慕课", "MOOC", "mooc"], weak: ["单元测验", "单元作业", "互评", "测验", "考核"], min: 2 },
   { app: "批改网", emoji: "✍️", lit: ["批改网"], weak: ["相似度", "机器评分", "教师评语", "作文"], min: 4 },
@@ -608,10 +615,10 @@ const APP_RULES = [
 ];
 function guessApp(text) {
   const raw = String(text || "");
-  if (!raw.trim()) return { app: "", emoji: "📷", sure: false };
+  if (!raw.trim()) return { app: "", emoji: "📷", sure: false, tops: [] };
   /* 大小写都试一遍：QQ / qq、QQ邮箱 / qq邮箱、QQ.com */
   const hay = raw + "\n" + raw.toLowerCase();
-  let best = null;
+  const scored = [];
   for (const r of APP_RULES) {
     let score = 0, first = 1e9;
     for (const k of (r.lit || [])) { const i = hay.indexOf(k); if (i >= 0) { score += 10; if (i < first) first = i; } }
@@ -619,13 +626,17 @@ function guessApp(text) {
     for (const k of (r.weak || [])) { const i = hay.indexOf(k); if (i >= 0) { score += 1; if (i < first) first = i; } }
     if (!score) continue;
     if (r.min && score < r.min) continue;
-    if (!best || score > best.score || (score === best.score && first < best.first)) best = { app: r.app, emoji: r.emoji, score, first };
+    scored.push({ app: r.app, emoji: r.emoji, score, first });
   }
-  if (best) return { app: best.app, emoji: best.emoji, sure: best.score >= 3 };
+  scored.sort((a, b) => (b.score - a.score) || (a.first - b.first));
+  const best = scored[0] || null;
+  /* 备选：认不准的时候给你点一下，而不是硬塞一个错答案 */
+  const tops = scored.filter(x => x.score >= 2).slice(0, 3).map(x => x.app);
+  if (best) return { app: best.app, emoji: best.emoji, sure: best.score >= 3, tops };
   /* 没有 App 字样时：群里那种「名称(数字)」+ 时间戳，基本是聊天截图 */
   if (/[\u4e00-\u9fa5A-Za-z0-9]{2,14}\s*[\(（]\s*\d{1,4}\s*[\)）]/.test(raw) || /\n\s*(\d{1,2}[:：]\d{2})\s*\n/.test(raw))
-    return { app: "聊天（微信 / QQ）", emoji: "💬", sure: false };
-  return { app: "", emoji: "📷", sure: false };
+    return { app: "聊天（微信 / QQ）", emoji: "💬", sure: false, tops };
+  return { app: "", emoji: "📷", sure: false, tops };
 }
 function tidyName(s) {
   let t = String(s || "").replace(/[【】\[\]]/g, "").replace(/[\(（]\s*\d+\s*[\)）]\s*$/, "").replace(/\s+/g, "").trim();
@@ -639,12 +650,12 @@ function findPosted(raw) {
   const lines = raw.split(/\n/).map(s => s.trim()).filter(Boolean);
   const dateRe = /(\d{4}\s*[-/年]\s*\d{1,2}\s*[-/月]\s*\d{1,2}\s*日?|\d{1,2}\s*[-/月]\s*\d{1,2}\s*日?)\s*(\d{1,2}\s*[:：]\s*\d{2})?/;
   const relRe = /(今天|昨天|前天|星期[一二三四五六日天]|周[一二三四五六日天])\s*(\d{1,2}\s*[:：]\s*\d{2})/;
-  const skip = /截止|到期|之前|以前|前提交|前发送|前将|前完成|前发|发送至|发到|发至|提交到|提交给|交到|请于|须于|务必于|按时|签到|上课|直播/;
+  const skip = /截止|到期|之前|以前|前提交|前发送|前将|前完成|前发|发送至|发到|发至|提交到|提交给|交到|请于|须于|务必于|按时|签到|上课|直播|成绩公布|公布|开课|结课|结束|考试时间|测验时间/;
   const take = m => (m[1] + " " + (m[2] || "")).replace(/：/g, ":").replace(/\s+/g, " ").trim();
-  /* 单独一行的「15:02 / 下午3:02」几乎都是截图里的消息时间 */
+  /* 单独一行的「15:02 / 下午3:02」几乎都是截图里的消息时间；最上面两行是手机状态栏，跳过 */
   const timeOnly = /^(上午|下午|中午|晚上|凌晨)?\s*(\d{1,2}[:：]\d{2})$/;
-  for (const ln of lines.slice(0, 18)) {
-    const m = ln.replace(/\s+/g, "").match(timeOnly);
+  for (let i = 2; i < lines.length; i++) {
+    const m = lines[i].replace(/\s+/g, "").match(timeOnly);
     if (m) return (m[1] || "") + m[2].replace("：", ":");
   }
   for (const ln of lines.slice(0, 18)) {
@@ -1027,10 +1038,30 @@ function serialOf(title) {
   return { u, d };
 }
 /* 两件事的序号对不上（第九单元 ↔ 第十单元）就不是同一件事，相似度再高也不算 */
+/* 括号里的“上/下/中/一/二”是分册分部分标记，不同就不是同一件事 */
+function bracketParts(t) {
+  const out = [];
+  for (const m of String(t).matchAll(/[（(【\[]([^）)】\]]{1,12})[）)】\]]/g)) {
+    const s = m[1].replace(/\s/g, "");
+    if (/^(上|中|下|前|后|续|一|二|三|四|五|六|七|八|九|十|\d{1,2})$/.test(s)) out.push(s);
+  }
+  return out;
+}
+/* 类型不同就是不同的事：单元测验 ≠ 单元作业 ≠ 考试 */
+const KIND_WORDS = ["单元测验", "单元作业", "实验报告", "自测题", "随堂练习", "测验", "作业", "考试", "测试", "签到", "投票", "讨论", "实验", "报告", "习题", "论文", "问卷"];
+function kindOf(t) {
+  const s = normTitle(t);
+  for (const k of KIND_WORDS) if (s.indexOf(k) >= 0) return k.replace(/^单元/, "");
+  return "";
+}
 function serialClash(a, b) {
   const A = serialOf(a), B = serialOf(b);
-  if (A.u.length && B.u.length) return A.u.join("-") !== B.u.join("-");
-  if (A.d.length && B.d.length) return A.d.join("-") !== B.d.join("-");
+  if (A.u.length && B.u.length) { if (A.u.join("-") !== B.u.join("-")) return true; }
+  else if (A.d.length && B.d.length) { if (A.d.join("-") !== B.d.join("-")) return true; }
+  const pa = bracketParts(a), pb = bracketParts(b);
+  if (pa.length && pb.length && pa.join("-") !== pb.join("-")) return true;
+  const ka = kindOf(a), kb = kindOf(b);
+  if (ka && kb && ka !== kb) return true;
   return false;
 }
 /* 把「第九单元 / 第十周 / 第三次」里的中文序号换成阿拉伯数字，两种写法才比得下去 */
@@ -1288,7 +1319,7 @@ $("#aiBtn").addEventListener("click", async () => {
     btn.disabled = false; btn.textContent = "智能提取事项";
   }
 });
-$("#clearParsedBtn").addEventListener("click", () => { parsed = []; renderParsed(); $("#pasteBox").value = ""; });
+$("#clearParsedBtn").addEventListener("click", () => { parsed = []; renderParsed(); $("#pasteBox").value = ""; paintOcrPick(null); });
 /* 保存前的确认弹窗：左边这次识别到的，右边计划里已有的，由你决定更不更新 */
 let askAll = "";
 function askDup(p, tgt, changes) {
@@ -2095,12 +2126,17 @@ async function ocrImage(file) {
 /* 提取：先试 AI，失败退回本机规则引擎（手动粘贴和多图识别共用这一套） */
 const JUNK_NOTE = /^(即将截止|提交截止|截止时间|截止|开始|结束|总分\s*\d+|满分\s*\d+|得分\s*[\d/]*|成绩\s*[\d/]*|批改方式.*|成绩公布.*|进入作业|进入测验)$/;
 function tidyParsed(list) {
-  return (list || []).map(e => {
+  const out = [];
+  for (const e of (list || [])) {
     const o = { ...e, id: e.id || uid() };
     const n = String(o.note || "").trim();
     if (JUNK_NOTE.test(n)) o.note = "";        /* 「即将截止 / 总分25」这种界面碎片别当备注 */
-    return o;
-  });
+    const t = String(o.title || "").trim();
+    if (!t || t.length < 2) continue;          /* 只有一个字的“已 / 未”是切坏的 */
+    if (/^(已|未|已截止|截止|得分|成绩|进入|公告|课件|考核|讨论|测验|作业|考试|单元|总分\s*\d*|成绩公布|未命名事项)$/.test(t)) continue;
+    out.push(o);
+  }
+  return out;
 }
 async function extractList(text) {
   try {
@@ -2149,6 +2185,38 @@ function appendParsed(list, meta) {
   return { add: fresh.length, dup, merged };
 }
 $("#ocrBtn").addEventListener("click", () => $("#ocrFile").click());
+/* 认不准时别硬猜：给一排候选按钮，点一下把这批条目改成正确的应用 */
+const APP_PICK = ["微信", "QQ", "课堂派", "学习通", "中国大学MOOC", "雨课堂", "智慧树", "批改网", "钉钉", "腾讯会议", "邮件", "短信"];
+function paintOcrPick(list) {
+  const box = $("#ocrPick");
+  if (!box) return;
+  if (!list || !list.length) { box.hidden = true; box.innerHTML = ""; return; }
+  box.innerHTML = list.map(u => {
+    const opts = [];
+    for (const a of (u.top || []).concat(APP_PICK)) if (opts.indexOf(a) < 0 && a !== u.app) opts.push(a);
+    const head = (u.ph ? "第 " + u.ph.replace("图", "") + " 张" : "这张") + "不太确定" + (u.app ? "（猜的是「" + u.app + "」）" : "（没认出来）");
+    return '<div class="pkq">' + esc(head) + "，点一下改成正确的应用：</div>" +
+      opts.slice(0, 5).map(a => '<button data-pkapp="' + esc(a) + '" data-pkph="' + esc(u.ph || "") + '">' + esc(a) + '</button>').join("");
+  }).join("");
+  box.hidden = false;
+}
+$("#ocrPick").addEventListener("click", e => {
+  const b = e.target.closest("[data-pkapp]");
+  if (!b) return;
+  const app = b.dataset.pkapp, ph = b.dataset.pkph || "";
+  let n = 0;
+  parsed.forEach(it => {
+    const mine = ph ? String(it._ph || "").indexOf(ph) >= 0 : !it._ph;
+    if (!mine) return;
+    it.src = it.src || {};
+    it.src.app = app;
+    it._srcLock = true;
+    n++;
+  });
+  Array.from(b.parentNode.querySelectorAll("button")).forEach(x => x.classList.toggle("on", x === b));
+  renderParsed();
+  toast("已把 " + n + " 条改成「" + app + "」", 2400);
+});
 $("#ocrFile").addEventListener("change", async e => {
   const files = Array.from(e.target.files || []);
   e.target.value = "";
@@ -2157,6 +2225,8 @@ $("#ocrFile").addEventListener("change", async e => {
   const N = files.length;
   btn.disabled = true;
   let okN = 0, blankN = 0, failN = 0, addN = 0, dupN = 0, mgN = 0, lastGuess = null;
+  const uncertain = [];
+  paintOcrPick(null);
   try {
     for (let i = 0; i < N; i++) {
       const ph = N > 1 ? "图" + (i + 1) : "";
@@ -2175,14 +2245,16 @@ $("#ocrFile").addEventListener("change", async e => {
       box.value = box.value.trim() ? box.value.trim() + "\n\n" + text : text;
       const ga = guessApp(text);
       lastGuess = text;
-      const appTxt = ga.app ? (ga.sure ? "识别为「" + ga.app + "」，" : "像是「" + ga.app + "」，") : "";
+      const appTxt = ga.app ? (ga.sure ? "识别为「" + ga.app + "」，" : "可能来自「" + ga.app + "」？") : "";
       ocrSay(_ocrPre + appTxt + "已读出 " + text.replace(/\s/g, "").length + " 个字，正在提取事项…", true);
       let res = null;
       try { res = await extractList(text); } catch (err) { console.warn(err); failN++; continue; }
       const r = appendParsed(res.list, { text, ph, guess: guessSource(text) });
       addN += r.add; dupN += r.dup; mgN += r.merged;
+      if (!ga.sure) uncertain.push({ ph, top: ga.tops || [], app: ga.app });
       renderParsed();                     /* 每张读完立刻显示，不用等全部跑完 */
     }
+    paintOcrPick(uncertain);
     if (N > 1) { const sg = $("#srcGuess"); if (sg) sg.hidden = true; }
     else if (lastGuess) setSrcGuess(guessSource(lastGuess));
     const bits = [];
@@ -2207,7 +2279,7 @@ $("#ocrFile").addEventListener("change", async e => {
 });
 
 /* ================= 版本与更新 ================= */
-const BUILD = "2026-12-14.20";
+const BUILD = "2026-12-14.21";
 (function paintBuild() {
   const el = $("#buildLabel"), vt = $("#verText");
   if (el) el.textContent = "版本 " + BUILD;
