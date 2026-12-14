@@ -62,10 +62,20 @@ section[hidden]{display:none}
 .meta .tag{background:var(--accent-soft);color:var(--accent);border-radius:6px;padding:1px 6px;font-size:11px}
 .meta .tag.deadline{background:#fff4e5;color:#b26a00}
 .meta .tag.past{background:#fdecec;color:var(--danger)}
-.srcdot{color:var(--muted);font-weight:400;margin-left:4px;font-size:17px;line-height:1}
-.srcbox{margin-top:8px;background:#f7f8fa;border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.meta .tag.src{background:#eef3fb;color:#3b6ea5;border:0;font-family:inherit}
+.srcbox{margin-top:8px;background:#f7f8fa;border:1px solid var(--line);border-radius:10px;padding:9px 11px}
 .srcline{font-size:11.5px;color:var(--accent);font-weight:600}
 .srcnote{font-size:12px;color:var(--text);margin-top:4px}
+.svc{font-size:11px;color:var(--muted);letter-spacing:.4px;margin-bottom:5px}
+.srow{display:flex;gap:8px;font-size:12.5px;color:var(--text);margin-top:3px;line-height:1.5}
+.srow b{flex:0 0 auto;min-width:50px;color:var(--muted);font-weight:600}
+.srow .none{color:var(--muted);font-style:normal;opacity:.7}
+.mini2{width:auto;height:32px;font-size:12.5px;margin-top:9px;padding:0 12px;background:#eef1f6;color:var(--text)}
+.srcsec{margin:2px 0 12px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:#fafbfc}
+.srcsec summary{font-size:12.5px;color:var(--accent);font-weight:600;cursor:pointer;outline:none}
+.srcsec[open] summary{margin-bottom:9px}
+.fieldbox{margin-bottom:10px}
+.fieldbox>span{display:block;font-size:12px;color:var(--muted);margin:0 0 5px 2px}
 .srcraw{font-size:11.5px;color:var(--muted);margin-top:6px;white-space:pre-wrap;word-break:break-word;max-height:220px;overflow:auto;line-height:1.55}
 .tools{display:flex;gap:6px;align-items:center}
 .icon-btn{border:0;background:#f1f3f7;color:var(--muted);width:30px;height:30px;border-radius:9px;font-size:15px;display:grid;place-items:center}
@@ -160,6 +170,7 @@ nav.tabbar svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width
     </div>
     <div id="parsedWrap" hidden>
       <div class="group-title"><b>识别结果（可直接修改）</b><span id="parsedCount"></span></div>
+      <p class="hint" id="srcGuess" style="margin:2px 2px 8px" hidden></p>
       <div id="parsedList"></div>
       <div class="row2" style="margin-top:4px">
         <button class="btn" id="saveAllBtn">全部加入计划</button>
@@ -405,6 +416,26 @@ function srcLine(it) {
   if (s.postedAt) bits.push(s.postedAt + " 发布");
   return bits.join(" · ");
 }
+/* 卡片上一个可点的小标签：有群名就显示群名，没有就写「来源」 */
+function srcChip(it) {
+  const s = it.src || {};
+  if (!(s.group || s.sender || s.postedAt || it.raw)) return "";
+  const lab = s.group ? s.group.slice(0, 12) : "来源";
+  const open = expanded.has(it.id);
+  return '<button class="tag src" data-src="' + it.id + '">📷 ' + esc(lab) + (open ? " ▴" : "") + '</button>';
+}
+function srcBox(it) {
+  const s = it.src || {};
+  const row = (k, v) => '<div class="srow"><b>' + k + '</b><span>' + (v ? esc(v) : '<i class="none">未识别，可补充</i>') + '</span></div>';
+  return '<div class="srcbox">' +
+    '<div class="svc">来源信息</div>' +
+    row("群 / 平台", s.group) + row("发送人", s.sender) + row("发布时间", s.postedAt) + row("收录于", s.importedAt) +
+    (it.raw
+      ? '<div class="svc" style="margin-top:9px">原始消息</div><div class="srcraw">' + esc(it.raw) + '</div>'
+      : '<div class="srcraw">这条没有存原文</div>') +
+    '<button class="btn mini2" data-editsrc="' + it.id + '">补充 / 修改来源</button>' +
+    '</div>';
+}
 function cardHTML(it) {
   const past = dayDiff(today(), it.date) < 0 && !it.done;
   const tags = [];
@@ -412,19 +443,15 @@ function cardHTML(it) {
   if (it.isDeadline) tags.push('<span class="tag deadline">截止</span>');
   if (it.date !== today()) tags.push('<span class="tag">' + dLabel(it.date) + '</span>');
   if (past) tags.push('<span class="tag past">已过期</span>');
+  const chip = srcChip(it);
+  if (chip) tags.push(chip);
   const open = expanded.has(it.id);
-  const src = srcLine(it);
-  const detail = open ? '<div class="srcbox">' +
-    (src ? '<div class="srcline">' + esc(src) + '</div>' : '<div class="srcline">来源未记录</div>') +
-    (it.note ? '<div class="srcnote">备注：' + esc(it.note) + '</div>' : '') +
-    (it.raw ? '<div class="srcraw">' + esc(it.raw) + '</div>' : '') +
-    '</div>' : '';
   return '<div class="card"><div class="item ' + (it.done ? "done" : "") + '" data-open="' + it.id + '">' +
     '<div class="time ' + (it.time ? "" : "allday") + '">' + (it.time || "全天") + '</div>' +
-    '<div class="body"><div class="title">' + esc(it.title) + (src ? '<span class="srcdot">·</span>' : "") + '</div>' +
+    '<div class="body"><div class="title">' + esc(it.title) + '</div>' +
     (tags.length ? '<div class="meta">' + tags.join("") + '</div>' : "") +
     (open ? "" : (it.note ? '<div class="meta">' + esc(it.note) + '</div>' : "")) +
-    detail +
+    (open ? srcBox(it) : "") +
     '</div><div class="tools">' +
     '<button class="icon-btn" data-done="' + it.id + '">' + (it.done ? "↺" : "✓") + '</button>' +
     '<button class="icon-btn" data-ics="' + it.id + '" title="加入日历">📅</button>' +
@@ -434,29 +461,76 @@ function cardHTML(it) {
 function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
 
 /* 从原文里猜「哪个群、谁发的、哪天发的」——猜不到就留空，不编造 */
+const PLAT_NAMES = ["超星学习通", "课堂派", "学习通", "雨课堂", "批改网", "智慧树", "知到", "钉钉", "腾讯会议", "企业微信"];
+function tidyName(s) {
+  return String(s || "").replace(/[【】\[\]]/g, "").replace(/[\(（]\s*\d+\s*[\)）]\s*$/, "").replace(/\s+/g, "").trim();
+}
+/* 发布时间：先找“只有时间”的短行（微信截图的时间戳），并跳过截止时间那类句子 */
+function findPosted(raw) {
+  const lines = raw.split(/\n/).map(s => s.trim()).filter(Boolean);
+  const dateRe = /(\d{4}\s*[-/年]\s*\d{1,2}\s*[-/月]\s*\d{1,2}\s*日?|\d{1,2}\s*[-/月]\s*\d{1,2}\s*日?)\s*(\d{1,2}\s*[:：]\s*\d{2})?/;
+  const relRe = /(今天|昨天|前天|星期[一二三四五六日天]|周[一二三四五六日天])\s*(\d{1,2}\s*[:：]\s*\d{2})/;
+  const skip = /截止|到期|之前|前提交|请于|须于|务必于|按时/;
+  const take = m => (m[1] + " " + (m[2] || "")).replace(/：/g, ":").replace(/\s+/g, " ").trim();
+  /* 单独一行的「15:02 / 下午3:02」几乎都是截图里的消息时间 */
+  const timeOnly = /^(上午|下午|中午|晚上|凌晨)?\s*(\d{1,2}[:：]\d{2})$/;
+  for (const ln of lines.slice(0, 18)) {
+    const m = ln.replace(/\s+/g, "").match(timeOnly);
+    if (m) return (m[1] || "") + m[2].replace("：", ":");
+  }
+  for (const ln of lines.slice(0, 18)) {
+    if (skip.test(ln)) continue;
+    if (ln.replace(/\s/g, "").length <= 14) {
+      const m = ln.match(relRe) || ln.match(dateRe);
+      if (m) return take(m);
+    }
+  }
+  for (const ln of lines.slice(0, 18)) {
+    if (skip.test(ln)) continue;
+    const m = ln.match(dateRe) || ln.match(relRe);
+    if (m) return take(m);
+  }
+  return "";
+}
 function guessSource(text) {
   const raw = String(text || "");
   const out = { group: "", sender: "", postedAt: "" };
-  let m = raw.match(/【([^】\n]{2,22}(?:群|班|级|通知群|公告|家长群))】/);
-  if (!m) m = raw.match(/^[^\S\n]*([^\n:：]{2,22}(?:群|班群|班级群|通知群))[\(（]?\d*[\)）]?[^\S\n]*$/m);
-  if (!m) m = raw.match(/(?:群名|群聊|来自)\s*[:：]\s*([^\n:：]{2,22})/);
-  if (m) out.group = m[1].trim();
-  /* 发送人：行首「昵称：」，排除时间、平台名 */
-  const lines = raw.split(/\n/).slice(0, 12);
+  let m = raw.match(/【([^】\n]{2,22}?(?:群|班|级|通知|公告|家长群))】/);
+  if (!m) m = raw.match(/^[^\S\n]*([^\n:：]{2,22}?(?:班级群|班群|通知群|群|班))\s*[\(（]?\s*\d*\s*[\)）]?[^\S\n]*$/m);
+  if (!m) m = raw.match(/(?:群名|群聊|群名称|来自)\s*[:：]\s*([^\n:：]{2,22})/);
+  if (m) out.group = tidyName(m[1]);
+  if (!out.group) {
+    const head = raw.split(/\n/).slice(0, 4).join("\n");
+    for (const p of PLAT_NAMES) if (head.indexOf(p) >= 0) { out.group = p; break; }
+  }
+  /* 发送人：行首「昵称：」，排除时间、平台名、字段名 */
+  const lines = raw.split(/\n/).slice(0, 18);
+  const roleRe = /^\s*(?:辅导员|班主任|老师|班长|助教|发布人|发送人|发送者|发布者)\s*[:：]\s*([\u4e00-\u9fa5A-Za-z][\u4e00-\u9fa5A-Za-z0-9_\-]{0,9})/;
   for (const ln of lines) {
-    const g = ln.match(/^\s*([\u4e00-\u9fa5A-Za-z][\u4e00-\u9fa5A-Za-z0-9_\-]{1,10})\s*[:：]\s*\S/);
-    if (!g) continue;
-    const name = g[1];
-    if (/^(\d|课|作业|实验|通知|截止|时间|地点|内容|备注)/.test(name)) continue;
+    const r = ln.match(roleRe);
+    if (!r) continue;
+    const name = r[1].trim();
+    if (PLAT_NAMES.indexOf(name) >= 0) continue;
+    if (/^(群|班|通知|截止|时间|地点|内容|备注)$/.test(name)) continue;
     out.sender = name;
     break;
   }
-  m = raw.match(/(\d{4}\s*[-/年]\s*\d{1,2}\s*[-/月]\s*\d{1,2}\s*日?)\s*(\d{1,2}\s*[:：]\s*\d{2})?/);
-  if (m) out.postedAt = (m[1] + " " + (m[2] || "")).replace(/\s+/g, " ").trim();
-  else {
-    m = raw.match(/(今天|昨天|前天|星期[一二三四五六日天])\s*(\d{1,2}\s*[:：]\s*\d{2})/);
-    if (m) out.postedAt = m[1] + " " + m[2].replace("：", ":");
+  for (const ln of lines) {
+    if (out.sender) break;
+    const g = ln.match(/^\s*([\u4e00-\u9fa5A-Za-z][\u4e00-\u9fa5A-Za-z0-9_\-]{1,10})\s*[:：]\s*\S/);
+    if (!g) continue;
+    const name = g[1];
+    if (/^(\d|课|作业|实验|通知|截止|时间|地点|内容|备注|发布|发送|来源|群|班|科目|课程|辅导员|班主任|老师)/.test(name)) continue;
+    if (PLAT_NAMES.indexOf(name) >= 0) continue;
+    out.sender = name;
+    break;
   }
+  /* 微信群里昵称常单独一行，如「张老师」「李助教」 */
+  if (!out.sender) {
+    const standAlone = /^[\u4e00-\u9fa5]{1,4}(老师|助教|班长|同学|辅导员|学姐|学长|主任|师兄|师姐)$/;
+    for (const ln of lines) if (standAlone.test(ln.trim())) { out.sender = ln.trim(); break; }
+  }
+  out.postedAt = findPosted(raw);
   return out;
 }
 
@@ -663,8 +737,18 @@ function sameItem(a, b) {
   return true; /* 一边没写具体时间，同一天同名就算同一条 */
 }
 function findDup(p) { return items.find(it => sameItem(it, p)); }
+function setSrcGuess(g) {
+  const el = $("#srcGuess"); if (!el) return;
+  const bits = [];
+  if (g.group) bits.push("群 / 平台：" + g.group);
+  if (g.sender) bits.push("发送人：" + g.sender);
+  if (g.postedAt) bits.push("发布时间：" + g.postedAt);
+  el.hidden = !bits.length;
+  el.textContent = bits.length ? "会记录来源 · " + bits.join(" · ") + "（保存后点计划里那条即可看原文，也能补改）" : "";
+}
 function renderParsed() {
   $("#parsedWrap").hidden = parsed.length === 0;
+  if (!parsed.length) { const sg = $("#srcGuess"); if (sg) sg.hidden = true; }
   const dupN = parsed.filter(p => findDup(p)).length;
   $("#parsedCount").textContent = parsed.length + " 项" + (dupN ? "（" + dupN + " 项已在计划里）" : "");
   $("#parsedList").innerHTML = parsed.map((e, i) => {
@@ -718,6 +802,7 @@ $("#aiBtn").addEventListener("click", async () => {
     parsed = list;
     if (!parsed.length) { toast("没识别出事项，试试把时间和地点写清楚"); return; }
     renderParsed();
+    setSrcGuess(guessSource(text));
     window.scrollTo({ top: 0, behavior: "smooth" });
     const tag = engine === "ai" ? "" : (dsOn() ? "（DeepSeek 未成功，已用本地引擎：" + String(why).slice(0, 20) + "）" : "（本地引擎）");
     toast("识别到 " + parsed.length + " 项" + tag + "，核对后加入计划", 3000);
@@ -731,7 +816,7 @@ $("#aiBtn").addEventListener("click", async () => {
 $("#clearParsedBtn").addEventListener("click", () => { parsed = []; renderParsed(); $("#pasteBox").value = ""; });
 $("#saveAllBtn").addEventListener("click", () => {
   if (!parsed.length) return;
-  const rawText = $("#pasteBox").value.trim().slice(0, 1000);
+  const rawText = $("#pasteBox").value.trim().slice(0, 2000);
   const guess = guessSource(rawText);
   const rest = [];
   const batch = [];
@@ -743,7 +828,8 @@ $("#saveAllBtn").addEventListener("click", () => {
     const src = {
       group: s.group || guess.group || "",
       sender: s.sender || guess.sender || "",
-      postedAt: s.postedAt || guess.postedAt || ""
+      postedAt: s.postedAt || guess.postedAt || "",
+      importedAt: new Date().toISOString().slice(0, 10)
     };
     const it = { ...p, src, raw: p.raw || rawText, done: false, createdAt: Date.now() };
     items.push(it); batch.push(it); added++;
@@ -763,9 +849,17 @@ $("#saveAllBtn").addEventListener("click", () => {
 $("#manualBtn").addEventListener("click", () => openEditor(null));
 $("#planList").addEventListener("click", e => {
   const d = e.target.closest("[data-done]"), ed = e.target.closest("[data-edit]");
+  const es = e.target.closest("[data-editsrc]"), sc = e.target.closest("[data-src]");
   if (d) {
     const it = items.find(x => x.id === d.dataset.done);
     if (it) { it.done = !it.done; save(); renderPlan(); }
+  } else if (es) {
+    const it = items.find(x => x.id === es.dataset.editsrc);
+    if (it) openEditor(it, true);
+  } else if (sc) {
+    const id = sc.dataset.src;
+    if (expanded.has(id)) expanded.delete(id); else expanded.add(id);
+    renderPlan();
   } else if (ed) {
     const it = items.find(x => x.id === ed.dataset.edit);
     if (it) openEditor(it);
@@ -786,9 +880,10 @@ $("#planList").addEventListener("click", e => {
 });
 
 /* ================= 编辑弹层 ================= */
-function openEditor(it) {
+function openEditor(it, focusSrc) {
   const cur = it || { id: uid(), title: "", date: today(), time: "", location: "", note: "", isDeadline: false, done: false };
   const isNew = !it;
+  const s0 = cur.src || {};
   $("#sheetPanel").innerHTML = `
     <h3>${isNew ? "新增计划" : "编辑计划"}</h3>
     <label class="field"><span>事项</span><input id="f_title" value="${esc(cur.title)}" placeholder="如：班会"></label>
@@ -801,6 +896,13 @@ function openEditor(it) {
     <label class="field"><span>类型</span>
       <select id="f_dl"><option value="0"${cur.isDeadline ? "" : " selected"}>普通事项</option>
       <option value="1"${cur.isDeadline ? " selected" : ""}>截止事项</option></select></label>
+    <details class="srcsec"${focusSrc ? " open" : ""}>
+      <summary>来源信息（可空，用来以后找回原消息）</summary>
+      <label class="field"><span>群 / 平台</span><input id="f_grp" value="${esc(s0.group)}" placeholder="如：机器人251班群"></label>
+      <label class="field"><span>发送人</span><input id="f_snd" value="${esc(s0.sender)}" placeholder="如：张老师"></label>
+      <label class="field"><span>发布时间</span><input id="f_post" value="${esc(s0.postedAt)}" placeholder="如：12月14日 15:02"></label>
+      ${cur.raw ? '<div class="fieldbox"><span>原始消息（只读）</span><div class="srcraw" style="max-height:150px;background:#fff;border:1px solid var(--line);border-radius:8px;padding:7px 9px">' + esc(cur.raw) + '</div></div>' : ""}
+    </details>
     <button class="btn" id="f_save">保存</button>
     ${isNew ? "" : '<button class="btn danger" id="f_del" style="margin-top:10px">删除这条</button>'}
     <button class="btn ghost" id="f_cancel" style="margin-top:10px">取消</button>`;
@@ -812,7 +914,13 @@ function openEditor(it) {
       time: $("#f_time").value || "",
       location: $("#f_loc").value.trim(),
       note: $("#f_note").value.trim(),
-      isDeadline: $("#f_dl").value === "1"
+      isDeadline: $("#f_dl").value === "1",
+      src: {
+        group: $("#f_grp").value.trim().slice(0, 30),
+        sender: $("#f_snd").value.trim().slice(0, 20),
+        postedAt: $("#f_post").value.trim().slice(0, 30),
+        importedAt: s0.importedAt || ""
+      }
     };
     if (isNew) {
       const cand = { ...cur, ...val };
@@ -1318,7 +1426,7 @@ $("#ocrFile").addEventListener("change", async e => {
 });
 
 /* ================= 版本与更新 ================= */
-const BUILD = "2026-12-14.11";
+const BUILD = "2026-12-14.12";
 (function paintBuild() {
   const el = $("#buildLabel"), vt = $("#verText");
   if (el) el.textContent = "版本 " + BUILD;
