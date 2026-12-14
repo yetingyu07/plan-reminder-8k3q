@@ -133,9 +133,14 @@ nav.tabbar svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width
   <section id="tab-add" hidden>
     <div class="card">
       <div class="row2" style="margin-bottom:8px;align-items:center">
-        <span class="hint" style="margin:0;flex:1">在课堂派 / 学习通 / 批改网里复制作业通知，点右边直接读入</span>
-        <button class="btn ghost" id="pasteBtn" style="flex:0 0 auto;width:auto;padding:0 14px;height:34px;font-size:13px">读剪贴板</button>
+        <span class="hint" style="margin:0;flex:1">截个图选进来，App 自己把字读出来（群名、谁发的、时间都会带上）</span>
       </div>
+      <div class="row2" style="margin-bottom:10px">
+        <button class="btn ghost" id="ocrBtn">📷 从图片识别</button>
+        <button class="btn ghost" id="pasteBtn">读剪贴板</button>
+      </div>
+      <input type="file" id="ocrFile" accept="image/*" hidden>
+      <p class="hint" id="ocrState" style="margin:-2px 2px 10px" hidden></p>
       <label class="field">
         <span>消息内容（也可以整段粘贴群里的话）</span>
         <textarea id="pasteBox" placeholder="例：【课堂派】《机器人学》第7章作业已发布，截止 12月18日 23:59，请及时提交&#10;或：本周四下午3点半在实验楼A302开班会，请提前10分钟到。"></textarea>
@@ -147,9 +152,9 @@ nav.tabbar svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width
       <p class="hint" style="margin:10px 2px 0">AI 会自动识别时间、地点、截止要求；识别完记得核对一下日期。</p>
     </div>
     <div class="card">
-      <div class="group-title" style="margin-top:0"><b>截图里的通知怎么弄进来</b></div>
-      <p class="hint">iPhone 自带文字识别，不用装别的：打开「照片」点开截图 → 手指长按画面里的文字 → 全选 → 拷贝 → 回到这里点「读剪贴板」。群名、发消息的人、发送时间会一起读到，识别完自动收进「来源」，列表里平时不显示，点一下那条才展开。</p>
-      <p class="hint" style="margin-top:6px">想连复制都省掉：设置页最下面有「截图一键识别（快捷指令）」，装一次，以后在相册里分享截图就直接跳到这里并自动识别。</p>
+      <div class="group-title" style="margin-top:0"><b>截图识别是怎么做的</b></div>
+      <p class="hint">点「从图片识别」→ 选截图（或直接拍照）→ App 在本机把文字读出来，然后自动提取事项。<b>图片不会上传</b>，识别在本机完成，不花钱、不看网络脸色。</p>
+      <p class="hint" style="margin-top:6px">第一次用要下载约 2MB 的中文识别数据（存在手机上，之后离线也能用）；识别大概 3～10 秒，字太小或很糊的截图可能认错几个字，识别出来的原文会填在输入框里，可以直接改。</p>
     </div>
     <div id="parsedWrap" hidden>
       <div class="group-title"><b>识别结果（可直接修改）</b><span id="parsedCount"></span></div>
@@ -233,19 +238,6 @@ nav.tabbar svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width
     <div class="card">
       <div class="group-title" style="margin-top:0"><b>添加到主屏幕</b></div>
       <p class="hint">iPhone 用 Safari 打开本页 → 点底部“分享” → “添加到主屏幕”。之后从桌面图标进入，和 App 一样全屏使用。</p>
-    </div>
-
-    <div class="card">
-      <div class="group-title" style="margin-top:0"><b>截图一键识别（快捷指令）</b></div>
-      <p class="hint">做一次，以后在相册里把截图分享给它，就自动跳到本页并识别出事项。全程用 iPhone 自带的文字识别，不上传图片。</p>
-      <p class="hint" style="margin-top:8px"><b>步骤</b>（在「快捷指令」App 里新建）：</p>
-      <p class="hint" style="margin-top:4px">1. 新建快捷指令，点右上角「⋯」→ 打开「在共享表单中显示」，接收类型只留「图像」。</p>
-      <p class="hint" style="margin-top:2px">2. 加动作「从图像中提取文本」，输入选「快捷指令输入」。</p>
-      <p class="hint" style="margin-top:2px">3. 加动作「URL 编码」，输入选上一步的「提取的文本」。</p>
-      <p class="hint" style="margin-top:2px">4. 加动作「打开 URL」，填：</p>
-      <p class="hint" style="margin-top:2px;word-break:break-all;color:var(--accent)" id="addUrlHint">https://yetingyu07.github.io/plan-reminder-8k3q/?add=</p>
-      <p class="hint" style="margin-top:2px">（把上一步「URL 编码」的结果接在 = 后面）</p>
-      <p class="hint" style="margin-top:6px">用法：相册打开截图 → 分享 → 选这个快捷指令 → 自动打开本页并开始识别。</p>
     </div>
   </section>
 </main>
@@ -1183,8 +1175,98 @@ $("#syncOffBtn").addEventListener("click", () => {
   toast("已关闭自动同步（已发出去的计划提醒会继续到点弹出）", 3600);
 });
 
+/* ================= 截图识别（本机 OCR，不上传） ================= */
+const OCR_BASE = "ocr/";
+let ocrLibPromise = null;
+function loadOcrLib() {
+  if (window.Tesseract) return Promise.resolve();
+  if (ocrLibPromise) return ocrLibPromise;
+  ocrLibPromise = new Promise((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = OCR_BASE + "tesseract.min.js";
+    s.onload = () => resolve();
+    s.onerror = () => { ocrLibPromise = null; reject(new Error("识别引擎下载失败，检查网络后重试")); };
+    document.head.appendChild(s);
+  });
+  return ocrLibPromise;
+}
+function ocrSay(msg, on) {
+  const el = $("#ocrState");
+  if (!el) return;
+  if (!msg) { el.hidden = true; el.textContent = ""; return; }
+  el.hidden = !on;
+  el.textContent = msg;
+}
+/* 长截图缩到 1600 宽，识别更快，字也够清楚 */
+function shrinkImage(file) {
+  return new Promise(resolve => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      const maxW = 1600;
+      const scale = Math.min(1, maxW / img.width);
+      if (scale >= 0.95) { URL.revokeObjectURL(url); return resolve(file); }
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.width * scale);
+      c.height = Math.round(img.height * scale);
+      const ctx = c.getContext("2d");
+      ctx.drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      c.toBlob(b => resolve(b || file), "image/png");
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); resolve(file); };
+    img.src = url;
+  });
+}
+async function ocrImage(file) {
+  ocrSay("正在准备识别引擎…", true);
+  await loadOcrLib();
+  const small = await shrinkImage(file);
+  let lastPct = -1;
+  const worker = await Tesseract.createWorker("chi_sim", 1, {
+    workerPath: OCR_BASE + "worker.min.js",
+    corePath: OCR_BASE + "tesseract-core-simd-lstm.wasm.js",
+    langPath: OCR_BASE,
+    workerBlobURL: false,
+    logger: m => {
+      if (m.status === "recognizing text") {
+        const pct = Math.round((m.progress || 0) * 100);
+        if (pct !== lastPct && pct % 5 === 0) { lastPct = pct; ocrSay("识别中… " + pct + "%", true); }
+      } else if (m.status === "loading language traineddata") {
+        ocrSay("第一次用：正在下载中文识别数据…", true);
+      }
+    }
+  });
+  try {
+    const { data } = await worker.recognize(small);
+    return String((data && data.text) || "");
+  } finally {
+    try { await worker.terminate(); } catch (e) {}
+  }
+}
+$("#ocrBtn").addEventListener("click", () => $("#ocrFile").click());
+$("#ocrFile").addEventListener("change", async e => {
+  const f = e.target.files && e.target.files[0];
+  e.target.value = "";
+  if (!f) return;
+  const btn = $("#ocrBtn");
+  btn.disabled = true; btn.textContent = "识别中…";
+  try {
+    const text = (await ocrImage(f)).replace(/[ \t]+\n/g, "\n").trim();
+    if (!text) { ocrSay("这张图里没读出字，换张清楚的截图试试", true); return; }
+    const box = $("#pasteBox");
+    box.value = text;
+    ocrSay("已读出 " + text.replace(/\s/g, "").length + " 个字，正在提取事项…", true);
+    $("#aiBtn").click();
+  } catch (err) {
+    ocrSay("识别失败：" + String((err && err.message) || err).slice(0, 80), true);
+  } finally {
+    btn.disabled = false; btn.textContent = "📷 从图片识别";
+  }
+});
+
 /* ================= 版本与更新 ================= */
-const BUILD = "2026-12-14.9";
+const BUILD = "2026-12-14.10";
 (function paintBuild() {
   const el = $("#buildLabel"), vt = $("#verText");
   if (el) el.textContent = "版本 " + BUILD;
