@@ -115,6 +115,8 @@ nav.tabbar svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width
 .evt .g{display:grid;grid-template-columns:1.2fr 1fr;gap:8px;margin-top:8px}
 .evt .g3{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
 .evt .del{float:right;color:var(--danger);background:none;border:0;font-size:13px}
+.evt.dup{border-color:#f5c98a;background:#fffaf1}
+.evt .dupbadge{float:right;margin-right:10px;font-size:11px;color:#b26a00;background:#fff4e5;border-radius:6px;padding:2px 7px}
 </style>
 </head>
 <body>
@@ -645,12 +647,32 @@ function ruleParse(text) {
 
 /* ================= 解析结果编辑 ================= */
 let parsed = [];
+/* 归一化标题：去掉空格标点书名号这些，避免「交 实验报告」和「交实验报告」被当成两条 */
+function normTitle(s) {
+  return String(s || "")
+    .replace(/[\s\u3000·、,，。.!！?？:：;；《》【】\[\]()（）\-—_~～"'"'']/g, "")
+    .toLowerCase();
+}
+function sameItem(a, b) {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  if (normTitle(a.title) !== normTitle(b.title)) return false;
+  if (a.date !== b.date) return false;
+  const at = a.time || "", bt = b.time || "";
+  if (at && bt) return at === bt;
+  return true; /* 一边没写具体时间，同一天同名就算同一条 */
+}
+function findDup(p) { return items.find(it => sameItem(it, p)); }
 function renderParsed() {
   $("#parsedWrap").hidden = parsed.length === 0;
-  $("#parsedCount").textContent = parsed.length + " 项";
-  $("#parsedList").innerHTML = parsed.map((e, i) => `
-    <div class="evt" data-i="${i}">
+  const dupN = parsed.filter(p => findDup(p)).length;
+  $("#parsedCount").textContent = parsed.length + " 项" + (dupN ? "（" + dupN + " 项已在计划里）" : "");
+  $("#parsedList").innerHTML = parsed.map((e, i) => {
+    const dup = findDup(e);
+    return `
+    <div class="evt${dup ? " dup" : ""}" data-i="${i}">
       <button class="del" data-del="${i}">删除</button>
+      ${dup ? '<span class="dupbadge">已在计划里</span>' : ""}
       <input class="mini" data-k="title" value="${esc(e.title)}" placeholder="事项">
       <div class="g3">
         <input class="mini" type="date" data-k="date" value="${e.date}">
@@ -664,7 +686,8 @@ function renderParsed() {
         </select>
       </div>
       <div style="margin-top:8px"><input class="mini" data-k="note" value="${esc(e.note)}" placeholder="备注（可空）"></div>
-    </div>`).join("");
+    </div>`;
+  }).join("");
 }
 $("#parsedList").addEventListener("input", e => {
   const t = e.target, evt = t.closest(".evt"); if (!evt) return;
@@ -710,18 +733,32 @@ $("#saveAllBtn").addEventListener("click", () => {
   if (!parsed.length) return;
   const rawText = $("#pasteBox").value.trim().slice(0, 1000);
   const guess = guessSource(rawText);
+  const rest = [];
+  const batch = [];
+  let added = 0, skipped = 0;
   parsed.forEach(p => {
+    /* 同一批里重复的，只留一条 */
+    if (batch.some(x => sameItem(x, p)) || findDup(p)) { skipped++; rest.push(p); return; }
     const s = p.src || {};
     const src = {
       group: s.group || guess.group || "",
       sender: s.sender || guess.sender || "",
       postedAt: s.postedAt || guess.postedAt || ""
     };
-    items.push({ ...p, src, raw: p.raw || rawText, done: false, createdAt: Date.now() });
+    const it = { ...p, src, raw: p.raw || rawText, done: false, createdAt: Date.now() };
+    items.push(it); batch.push(it); added++;
   });
-  save(); parsed = []; renderParsed(); $("#pasteBox").value = "";
-  switchTab("plan"); renderPlan();
-  toast("已加入 " + items.length + " 项计划");
+  if (!added) { renderParsed(); return toast("这 " + skipped + " 条都已经在计划里了，没有重复加入", 3200); }
+  save();
+  parsed = rest; renderParsed();
+  if (!parsed.length) $("#pasteBox").value = "";
+  if (parsed.length) {
+    renderPlan();
+    toast("已加入 " + added + " 条；另有 " + skipped + " 条重复的没加（留在上面可手动处理）", 4200);
+  } else {
+    switchTab("plan"); renderPlan();
+    toast("已加入 " + added + " 条计划" + (skipped ? "，跳过 " + skipped + " 条重复" : ""));
+  }
 });
 $("#manualBtn").addEventListener("click", () => openEditor(null));
 $("#planList").addEventListener("click", e => {
@@ -777,8 +814,22 @@ function openEditor(it) {
       note: $("#f_note").value.trim(),
       isDeadline: $("#f_dl").value === "1"
     };
-    if (isNew) items.push({ ...cur, ...val });
-    else Object.assign(cur, val);
+    if (isNew) {
+      const cand = { ...cur, ...val };
+      const other = items.find(x => sameItem(x, cand));
+      if (other) {
+        closeSheet();
+        return toast("已经有一条一样的：「" + other.title + "」" + dLabel(other.date) + " " + (other.time || "全天"), 3600);
+      }
+      items.push(cand);
+    } else {
+      const other = items.find(x => x.id !== cur.id && sameItem(x, { ...cur, ...val }));
+      if (other) {
+        closeSheet();
+        return toast("和另一条重复了：「" + other.title + "」" + dLabel(other.date) + " " + (other.time || "全天"), 3600);
+      }
+      Object.assign(cur, val);
+    }
     save(); closeSheet(); renderPlan(); toast("已保存");
   };
   $("#f_cancel").onclick = closeSheet;
@@ -1267,7 +1318,7 @@ $("#ocrFile").addEventListener("change", async e => {
 });
 
 /* ================= 版本与更新 ================= */
-const BUILD = "2026-12-14.10";
+const BUILD = "2026-12-14.11";
 (function paintBuild() {
   const el = $("#buildLabel"), vt = $("#verText");
   if (el) el.textContent = "版本 " + BUILD;
