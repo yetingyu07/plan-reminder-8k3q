@@ -24,7 +24,7 @@ jobs:
           node-version: "20"
 
       - name: 安装依赖
-        run: npm i web-push@3.6.7 mqtt@5.10.1 --no-save --no-fund --no-audit
+        run: npm i web-push@3.6.7 --no-save --no-fund --no-audit
 
       - name: 检查并推送提醒
         env:
