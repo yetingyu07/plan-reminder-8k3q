@@ -127,9 +127,13 @@ nav.tabbar svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width
 
   <section id="tab-add" hidden>
     <div class="card">
+      <div class="row2" style="margin-bottom:8px;align-items:center">
+        <span class="hint" style="margin:0;flex:1">在课堂派 / 学习通 / 批改网里复制作业通知，点右边直接读入</span>
+        <button class="btn ghost" id="pasteBtn" style="flex:0 0 auto;width:auto;padding:0 14px;height:34px;font-size:13px">读剪贴板</button>
+      </div>
       <label class="field">
-        <span>把群里的消息整段粘贴进来</span>
-        <textarea id="pasteBox" placeholder="例：@所有人 本周四下午3点半在实验楼A302开班会，请大家提前10分钟到；另外下周一前把实验报告交到学习委员处。"></textarea>
+        <span>消息内容（也可以整段粘贴群里的话）</span>
+        <textarea id="pasteBox" placeholder="例：【课堂派】《机器人学》第7章作业已发布，截止 12月18日 23:59，请及时提交&#10;或：本周四下午3点半在实验楼A302开班会，请提前10分钟到。"></textarea>
       </label>
       <div class="row2">
         <button class="btn" id="aiBtn">智能提取事项</button>
@@ -785,6 +789,24 @@ function exportICS(list, name) {
   setTimeout(() => URL.revokeObjectURL(a.href), 8000);
   toast("已导出 " + list.length + " 条（含 " + rmCount() + " 个提醒点），点开文件加入日历");
 }
+/* ================= 从剪贴板读入（配合课堂派等 App） ================= */
+$("#pasteBtn").addEventListener("click", async () => {
+  const box = $("#pasteBox");
+  try {
+    let t = "";
+    if (navigator.clipboard && navigator.clipboard.readText) {
+      t = await navigator.clipboard.readText();
+    }
+    if (!t || !t.trim()) return toast("剪贴板是空的，先在课堂派里长按「复制」通知内容", 3200);
+    const cur = box.value.trim();
+    box.value = (cur ? cur + "\n" : "") + t.trim();
+    box.focus();
+    toast("已读入 " + t.trim().length + " 字，点「智能提取事项」");
+  } catch (e) {
+    toast("读不到剪贴板：长按输入框选「粘贴」效果一样", 3400);
+  }
+});
+
 $("#icsTest").addEventListener("click", () => {
   const t = new Date(Date.now() + 3 * 60 * 1000);
   const p2 = n => String(n).padStart(2, "0");
@@ -881,7 +903,7 @@ document.querySelectorAll("nav.tabbar button").forEach(b => {
 });
 
 /* ================= 版本与更新 ================= */
-const BUILD = "2026-12-14.7";
+const BUILD = "2026-12-14.8";
 (function paintBuild() {
   const el = $("#buildLabel"), vt = $("#verText");
   if (el) el.textContent = "版本 " + BUILD;
