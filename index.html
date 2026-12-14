@@ -132,6 +132,25 @@ nav.tabbar svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width
 .updbox{margin-top:8px;font-size:11.5px;color:#2f6ea8;background:#eaf3fd;border-radius:8px;padding:7px 9px;line-height:1.55}
 .updbox b{color:#1f5b8f}
 .updbox .toNew{display:inline-block;margin-top:6px;margin-left:0;font-size:11.5px;color:#2f6ea8;background:#fff;border:1px solid #bdd7f2;border-radius:8px;padding:3px 9px}
+.updopt{display:flex;gap:6px;margin-top:8px}
+.updopt button{flex:1 1 0;min-width:0;font-size:12px;line-height:1.25;padding:7px 4px;border-radius:9px;border:1px solid var(--line);background:#fff;color:var(--muted)}
+.updopt button.on{background:#2f6ea8;border-color:#2f6ea8;color:#fff;font-weight:600}
+.updopt button.on.warn{background:#b26a00;border-color:#b26a00}
+.updopt button.on.neutral{background:#5d6773;border-color:#5d6773}
+.asktip{margin-top:7px;font-size:11.5px;color:#8a6d00}
+.dupask{margin-top:12px;border:1px solid #cfe0f3;background:#eaf3fd}
+.dupcmp{display:flex;gap:8px;margin:4px 0 8px}
+.dupcmp>div{flex:1 1 0;min-width:0;background:#f7f8fa;border:1px solid var(--line);border-radius:10px;padding:8px 9px}
+.dupcmp>div.old{background:#eef4fb;border-color:#cfe0f3}
+.dupcmp .dch{font-size:10.5px;color:var(--muted);margin-bottom:3px}
+.dupcmp b{font-size:13.5px;word-break:break-all}
+.dupcmp .pm{font-size:11px;color:var(--muted);margin-top:3px;word-break:break-all}
+.picker{max-height:50vh;overflow:auto;margin-top:9px;-webkit-overflow-scrolling:touch}
+.picker .prow{display:block;width:100%;text-align:left;background:#fff;border:1px solid var(--line);border-radius:10px;padding:9px 11px;margin-bottom:7px}
+.picker .prow:active{background:#f0f4f9}
+.picker .prow b{font-size:13.5px}
+.picker .prow .pm{font-size:11.5px;color:var(--muted);margin-top:3px;word-break:break-all}
+.picker .prow .pdn{font-size:11px;color:#fff;background:#9aa4b0;border-radius:5px;padding:1px 5px;margin-left:5px;font-weight:400}
 .histline{font-size:11.5px;color:var(--muted);margin-top:4px;line-height:1.5}
 </style>
 </head>
@@ -167,6 +186,7 @@ nav.tabbar svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width
         <button class="btn" id="aiBtn">智能提取事项</button>
         <button class="btn ghost" id="manualBtn">手动添加</button>
       </div>
+      <button class="btn ghost" id="updPickBtn" style="margin-top:8px">🔗 更新已有的计划（查找后直接改）</button>
       <p class="hint" style="margin:10px 2px 0">AI 会自动识别时间、地点、截止要求；识别完记得核对一下日期。</p>
     </div>
     <div class="card">
@@ -176,10 +196,10 @@ nav.tabbar svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width
       <p class="hint" style="margin-top:6px">第一次用要下载约 2MB 的中文识别数据（存在手机上，之后离线也能用）；识别大概 3～10 秒，字太小或很糊的截图可能认错几个字，识别出来的原文会填在输入框里，可以直接改。</p>
     </div>
     <div class="card">
-      <div class="group-title" style="margin-top:0"><b>同一件事再导入一次 = 自动改，不会多一条</b></div>
-      <p class="hint">事项名一样（或很接近，如「开班会」和「班会改期」）就认成同一件事：<b>改期、换地点、补要求都直接改原来那条</b>，完成状态保留，不需要你先去删旧的。</p>
-      <p class="hint" style="margin-top:6px">加入前会写清楚变化，例如「12月15日 15:00 → 12月16日 16:00，地点 实验楼A302 → B201」。如果那其实是另一件事（比如每周都要交的报告），点「不要更新，另加一条新的」即可。</p>
-      <p class="hint" style="margin-top:6px">改过的条目会带一个「已更新」小标，点开来源区还能看到<b>变更记录</b>：什么时候、从什么改成了什么，以及这次的原始消息。</p>
+      <div class="group-title" style="margin-top:0"><b>同一件事再导入：先问你要不要更新</b></div>
+      <p class="hint">判断条件是<b>两样都对上</b>：① 事项名一样或很接近（「开班会」↔「班会改期」）；② <b>来源也一样</b>（同一个应用 + 同一个群，如都是「微信 · 机器人251班」）。只对上名字、来源不同的（课堂派 vs 微信），不会被当成一回事。</p>
+      <p class="hint" style="margin-top:6px">符合条件时不会悄悄改：识别结果里会写「疑似和计划里的『开班会』重复」，并把差异列出来（<b>12月15日 15:00 → 12月16日 16:00，地点 A302 → B201</b>），你来选 <b>更新 / 另加一条 / 不加入</b>；没选的点「全部加入」时还会再弹一次确认，你说更新才更新。</p>
+      <p class="hint" style="margin-top:6px">想主动改旧的那条：点上面「<b>🔗 更新已有的计划</b>」，输入关键字找到它，改时间地点即可，改完是替换原来那条，不会多一条。</p>
     </div>
     <div id="parsedWrap" hidden>
       <div class="group-title"><b>识别结果（可直接修改）</b><span id="parsedCount"></span></div>
@@ -831,26 +851,58 @@ function charSubset(short, long) {
 function stripUpd(s) {
   return String(s || "").replace(/改期|改时间|改地点|改到|推迟|提前|延期|调整|变更|更改|更正|补发|更新/g, "");
 }
-/* 找同一条计划的旧记录：同名（或极像）就算，日期不同也认作改期 */
-function findTarget(p) {
-  const nt = normTitle(p.title), nd = normTitle(stripUpd(p.title));
-  if (!nt) return null;
-  let best = null, bestD = 0;
-  for (const it of items) {
-    const ni = normTitle(it.title), nid = normTitle(stripUpd(it.title));
-    const pairs = [[nt, ni], [nd, nid], [nd, ni], [nt, nid]].filter(x => x[0] && x[1] && x[0].length >= 2);
-    let localBest = 0;
-    for (const [x, y] of pairs) {
-      if (x === y) return it;
-      if (x.indexOf(y) >= 0 || y.indexOf(x) >= 0) { localBest = Math.max(localBest, 0.85); continue; }
-      const d = titleDice(x, y);
-      const short = x.length <= y.length ? x : y, long = short === x ? y : x;
-      const sub = charSubset(short, long) && short.length / long.length >= 0.55;
-      localBest = Math.max(localBest, sub ? Math.max(d, 0.8) : d);
-    }
-    if (localBest >= 0.72 && localBest > bestD) { best = it; bestD = localBest; }
+/* ===== 来源是否“同一处” ===== */
+function srcNorm(s) {
+  const o = s || {};
+  return { app: String(o.app || "").trim().toLowerCase(), grp: String(o.group || "").trim().toLowerCase() };
+}
+/* 应用名 + 群名都对上才算同一来源；有一边没记录就说不准，不算（宁可多问你一次） */
+function sameSrc(a, b) {
+  const x = srcNorm(a), y = srcNorm(b);
+  const ex = !x.app && !x.grp, ey = !y.app && !y.grp;
+  if (ex && ey) return { same: true, note: "两边都没记录来源" };
+  if (x.app && y.app && x.app !== y.app) return { same: false, note: "应用不同：" + (a.app || "") + " ≠ " + (b.app || "") };
+  if (x.grp && y.grp && x.grp !== y.grp) {
+    const near = x.grp.indexOf(y.grp) >= 0 || y.grp.indexOf(x.grp) >= 0;
+    if (!near) return { same: false, note: "群不同：" + (a.group || "") + " ≠ " + (b.group || "") };
   }
-  return best;
+  if (ex || ey) return { same: false, note: "有一边没记录来源，不能确认是同一处发的" };
+  return { same: true, note: "" };
+}
+function srcLabel(s) {
+  const o = s || {};
+  const bits = [];
+  if (o.app) bits.push(o.app);
+  if (o.group && o.group !== o.app) bits.push(o.group);
+  return bits.length ? bits.join(" · ") : "未记录来源";
+}
+/* 名字有多像：同名 1；互为包含 0.85；短名是长名子集 0.8；否则二元组 Dice */
+function nameScore(a, b) {
+  const x = normTitle(stripUpd(a)), y = normTitle(stripUpd(b));
+  if (!x || !y || x.length < 2) return 0;
+  if (x === y) return 1;
+  if (x.indexOf(y) >= 0 || y.indexOf(x) >= 0) return 0.85;
+  const d = titleDice(x, y);
+  const short = x.length <= y.length ? x : y, long = short === x ? y : x;
+  const sub = charSubset(short, long) && short.length / long.length >= 0.55;
+  return sub ? Math.max(d, 0.8) : d;
+}
+/* 列出所有名字像的旧记录，带来源对比；名字+来源都对上的排最前 */
+function findCandidates(p) {
+  const out = [];
+  for (const it of items) {
+    const sc = nameScore(p.title, it.title);
+    if (sc < 0.72) continue;
+    const sr = sameSrc(p.src, it.src);
+    out.push({ it, score: sc, sameSrc: sr.same, srcNote: sr.note, changes: diffList(it, p) });
+  }
+  out.sort((a, b) => (b.sameSrc - a.sameSrc) || (b.it.done ? 1 : 0) - (a.it.done ? 1 : 0) || b.score - a.score);
+  return out;
+}
+/* 只有「名字像 + 来源一致」才算疑似同一件事；来源不同的不自动认，交给你在弹窗里决定 */
+function findTarget(p) {
+  const c = findCandidates(p).find(x => x.sameSrc);
+  return c ? c.it : null;
 }
 function fmtWhen(it) { return dLabel(it.date) + " " + (it.time || "全天"); }
 /* 新消息和旧记录差在哪：给用户看的说明 */
@@ -882,8 +934,10 @@ function applyUpdate(oldIt, np, src, rawText) {
     importedAt: s.importedAt || src.importedAt || ""
   };
   if (rawText) oldIt.raw = rawText;
-  oldIt.updatedAt = Date.now();
-  oldIt.hist = [{ at: Date.now(), changes }].concat(oldIt.hist || []).slice(0, 5);
+  if (changes.length) {
+    oldIt.updatedAt = Date.now();
+    oldIt.hist = [{ at: Date.now(), changes }].concat(oldIt.hist || []).slice(0, 5);
+  }
   return changes;
 }
 function setSrcGuess(g) {
@@ -896,30 +950,72 @@ function setSrcGuess(g) {
   el.hidden = !bits.length;
   el.textContent = bits.length ? "会记录来源 · " + bits.join(" · ") + "（保存后点计划里那条即可看原文，也能补改）" : "";
 }
+/* 这条新识别的事项，跟计划里哪几条像：same = 名字+来源都对上；other = 名字像但来源不同 */
+let _guessText = "", _guessVal = { app: "", group: "", sender: "", postedAt: "" };
+function currentGuess() {
+  const t = ($("#pasteBox") && $("#pasteBox").value || "").trim().slice(0, 2000);
+  if (t !== _guessText) { _guessText = t; _guessVal = guessSource(t); }
+  return _guessVal;
+}
+/* 跟保存时一致：AI 给了就用 AI 的，缺的用整段原文里猜到的补 */
+function mergedSrc(p) {
+  const s = (p && p.src) || {}, g = currentGuess();
+  return {
+    app: s.app || g.app || "",
+    group: s.group || g.group || "",
+    sender: s.sender || g.sender || "",
+    postedAt: s.postedAt || g.postedAt || ""
+  };
+}
+function candOf(e) {
+  const cands = findCandidates({ ...e, src: mergedSrc(e) });
+  return {
+    same: cands.find(c => c.sameSrc) || null,
+    other: cands.find(c => !c.sameSrc) || null
+  };
+}
+function actBtn(i, val, label, cls, act) {
+  return '<button class="' + (cls || "") + (act === val ? " on" : "") + '" data-act="' + val + '" data-i="' + i + '">' + label + '</button>';
+}
 function renderParsed() {
   $("#parsedWrap").hidden = parsed.length === 0;
   if (!parsed.length) { const sg = $("#srcGuess"); if (sg) sg.hidden = true; }
-  let updN = 0, dupN = 0;
+  let askN = 0, updN = 0, dupN = 0;
   $("#parsedList").innerHTML = parsed.map((e, i) => {
-    const realTgt = findTarget(e);
-    const asNew = !!e._asNew;
-    const tgt = asNew ? null : realTgt;
-    const changes = realTgt ? diffList(realTgt, e) : [];
-    const dup = !!tgt && !changes.length;
-    if (tgt && !dup) updN++;
-    if (dup) dupN++;
-    const badge = dup
-      ? '<span class="dupbadge">已在计划里，不会重复加</span>'
-      : tgt ? '<span class="updbadge">将更新这条</span>'
-      : (asNew && realTgt) ? '<span class="updbadge" style="background:#eef1f6;color:#555">另加一条</span>' : "";
-    const box = realTgt ? '<div class="updbox">' + (dup
-        ? "和计划里的「" + esc(realTgt.title) + "」（" + esc(fmtWhen(realTgt)) + "）完全一样，加入时会自动跳过。"
-        : (asNew
-            ? "计划里已有「" + esc(realTgt.title) + "」（" + esc(fmtWhen(realTgt)) + "），你选择了<b>另加一条新的</b>。"
-            : "会更新计划里的「" + esc(realTgt.title) + "」：<br>" + changes.map(c => "· " + esc(c)).join("<br>")))
-      + '<br><button class="toNew" data-tonew="' + i + '">' + (asNew ? "改回：更新原来那条" : "不要更新，另加一条新的") + '</button></div>' : "";
+    const { same, other } = candOf(e);
+    const act = e._act || "";
+    const identical = !!same && !same.changes.length;
+    if (act === "update") updN++;
+    else if (!act && same && !identical) askN++;
+    else if (!act && identical) dupN++;
+    let badge = "";
+    if (act === "update") badge = '<span class="updbadge">会更新原来那条</span>';
+    else if (act === "new") badge = '<span class="updbadge" style="background:#eef1f6;color:#555">另加一条新的</span>';
+    else if (act === "skip") badge = '<span class="dupbadge" style="background:#f0f0f0;color:#777">不加入</span>';
+    else if (identical) badge = '<span class="dupbadge">已在计划里，不会重复加</span>';
+    else if (same) badge = '<span class="updbadge" style="background:#fff4e5;color:#b26a00">疑似重复 · 等你决定</span>';
+    else if (other) badge = '<span class="updbadge" style="background:#eef1f6;color:#555">名字像但来源不同</span>';
+
+    let box = "";
+    if (same) {
+      const head = identical
+        ? "和计划里的「<b>" + esc(same.it.title) + "</b>」完全一样（来源相同：" + esc(srcLabel(same.it.src)) + "）。"
+        : "疑似和计划里的「<b>" + esc(same.it.title) + "</b>」是同一件事（来源相同：" + esc(srcLabel(same.it.src)) + "）：";
+      const body = same.changes.length ? same.changes.map(c => "· " + esc(c)).join("<br>") : "";
+      const opts = identical
+        ? actBtn(i, "skip", "不加入（默认）", "neutral", act || "skip") + actBtn(i, "new", "还是加一条", "warn", act)
+        : actBtn(i, "update", "更新原来那条", "", act) + actBtn(i, "new", "另加一条新的", "warn", act) + actBtn(i, "skip", "不加入", "neutral", act);
+      const tip = identical || act ? "" : '<div class="asktip">没选也行：点「全部加入计划」时会再弹窗问你一次</div>';
+      box = '<div class="updbox">' + head + (body ? "<br>" + body : "") + '<div class="updopt">' + opts + '</div>' + tip + '</div>';
+    } else if (other) {
+      box = '<div class="updbox" style="background:#f2f4f7;color:#4a5560">计划里也有「<b>' + esc(other.it.title) + '</b>」（' + esc(fmtWhen(other.it)) + '），但来源不同（' + esc(srcLabel(other.it.src)) + ' ≠ ' + esc(srcLabel(mergedSrc(e))) + '），按你的规则不算重复。'
+        + '<div class="updopt">' + actBtn(i, "update", "还是更新那条", "", act) + actBtn(i, "new", "直接新增（默认）", "neutral", act || "new") + '</div></div>';
+    } else if (e._tgtId) {
+      const t = items.find(x => x.id === e._tgtId);
+      if (t) box = '<div class="updbox">你指定了更新计划里的「<b>' + esc(t.title) + '</b>」（' + esc(fmtWhen(t)) + '）。' + (diffList(t, e).length ? "<br>" + diffList(t, e).map(c => "· " + esc(c)).join("<br>") : "") + '</div>';
+    }
     return `
-    <div class="evt${dup ? " dup" : (tgt ? " upd" : "")}" data-i="${i}">
+    <div class="evt${identical && !act ? " dup" : (same ? " upd" : "")}" data-i="${i}">
       <button class="del" data-del="${i}">删除</button>
       ${badge}
       <input class="mini" data-k="title" value="${esc(e.title)}" placeholder="事项">
@@ -938,20 +1034,24 @@ function renderParsed() {
       ${box}
     </div>`;
   }).join("");
-  $("#parsedCount").textContent = parsed.length + " 项" + (updN ? " · " + updN + " 项将更新" : "") + (dupN ? " · " + dupN + " 项重复" : "");
+  $("#parsedCount").textContent = parsed.length + " 项"
+    + (askN ? " · " + askN + " 项疑似重复待确认" : "")
+    + (!askN && updN ? " · " + updN + " 项将更新" : "")
+    + (!askN && !updN && dupN ? " · " + dupN + " 项已在计划里" : "");
 }
 $("#parsedList").addEventListener("input", e => {
   const t = e.target, evt = t.closest(".evt"); if (!evt) return;
   const i = +evt.dataset.i, k = t.dataset.k; if (!k) return;
   parsed[i][k] = k === "isDeadline" ? t.value === "1" : t.value;
+  if (k === "title") parsed[i]._act = ""; /* 名字改了要重新判断 */
 });
 /* 改完标题/日期后重新算一遍“是更新还是新增” */
 $("#parsedList").addEventListener("change", () => { if (parsed.length) renderParsed(); });
 $("#parsedList").addEventListener("click", e => {
-  const tn = e.target.closest("[data-tonew]");
-  if (tn) {
-    const i = +tn.dataset.tonew;
-    parsed[i]._asNew = !parsed[i]._asNew;
+  const ab = e.target.closest("[data-act]");
+  if (ab) {
+    const i = +ab.dataset.i, v = ab.dataset.act;
+    parsed[i]._act = parsed[i]._act === v ? "" : v;
     renderParsed();
     return;
   }
@@ -990,40 +1090,94 @@ $("#aiBtn").addEventListener("click", async () => {
   }
 });
 $("#clearParsedBtn").addEventListener("click", () => { parsed = []; renderParsed(); $("#pasteBox").value = ""; });
-$("#saveAllBtn").addEventListener("click", () => {
-  if (!parsed.length) return;
-  const rawText = $("#pasteBox").value.trim().slice(0, 2000);
-  const guess = guessSource(rawText);
-  const rest = [];
-  const batch = [];
-  const touchedIds = new Set();
-  let added = 0, updated = 0, skipped = 0;
-  parsed.forEach(p => {
-    /* 同一批里新加的重复，只留一条 */
-    if (batch.some(x => sameItem(x, p))) { skipped++; rest.push(p); return; }
-    const s = p.src || {};
-    const src = {
-      app: s.app || guess.app || "",
-      group: s.group || guess.group || "",
-      sender: s.sender || guess.sender || "",
-      postedAt: s.postedAt || guess.postedAt || "",
-      importedAt: new Date().toISOString().slice(0, 10)
+/* 保存前的确认弹窗：左边这次识别到的，右边计划里已有的，由你决定更不更新 */
+let askAll = "";
+function askDup(p, tgt, changes) {
+  return new Promise(resolve => {
+    $("#sheetPanel").innerHTML = `
+      <h3>这条和计划里的一条很像</h3>
+      <p class="hint" style="margin:-2px 2px 8px">事项名和来源都对上了。要说这是<b>同一件事</b>（改期 / 换地点 / 补充要求）吗？选「更新」会改原来那条，不会多出一条。</p>
+      <div class="dupcmp">
+        <div><div class="dch">这次识别到的</div><b>${esc(p.title)}</b><div class="pm">${esc(fmtWhen(p))}</div><div class="pm">${p.location ? esc(p.location) : "没提地点"} · ${esc(srcLabel(p.src))}</div></div>
+        <div class="old"><div class="dch">计划里已有的</div><b>${esc(tgt.title)}</b><div class="pm">${esc(fmtWhen(tgt))}</div><div class="pm">${tgt.location ? esc(tgt.location) : "没有地点"} · ${esc(srcLabel(tgt.src))}</div></div>
+      </div>
+      ${changes.length
+        ? '<div class="updbox">' + changes.map(c => "· " + esc(c)).join("<br>") + '</div>'
+        : '<div class="updbox">两边内容完全一样，选「更新」只会重新记一次来源。</div>'}
+      <label class="chip" style="margin-top:10px;display:inline-flex"><input type="checkbox" id="askAllChk"> 剩下的疑似重复都按这次的选择处理</label>
+      <button class="btn" id="askUpd" style="margin-top:10px">更新计划里那条</button>
+      <button class="btn ghost" id="askNew" style="margin-top:8px">另加一条新的</button>
+      <button class="btn ghost" id="askSkip" style="margin-top:8px">不加入这条</button>
+      <button class="btn ghost" id="askCancel" style="margin-top:8px">先不保存，回去看看</button>`;
+    $("#sheet").classList.add("on");
+    const done = v => {
+      const all = $("#askAllChk");
+      if (all && all.checked && v !== "skip") askAll = v;
+      closeSheet(); resolve(v);
     };
-    /* 计划里已经有这件事 → 改期/换地点/补信息就更新原来那条，不再新增 */
-    const tgt = p._asNew ? null : findTarget(p);
-    if (tgt) {
-      if (!diffList(tgt, p).length) { skipped++; rest.push(p); return; }
-      applyUpdate(tgt, p, src, p.raw || rawText);
-      batch.push(tgt); updated++; touchedIds.add(tgt.id);
-      return;
-    }
-    const it = { ...p, src, raw: p.raw || rawText, done: false, createdAt: Date.now() };
-    delete it._asNew;
-    items.push(it); batch.push(it); added++;
+    $("#askUpd").onclick = () => done("update");
+    $("#askNew").onclick = () => done("new");
+    $("#askSkip").onclick = () => done("skip");
+    $("#askCancel").onclick = () => { closeSheet(); resolve("cancel"); };
   });
+}
+let saving = false;
+$("#saveAllBtn").addEventListener("click", async () => {
+  if (!parsed.length || saving) return;
+  saving = true; askAll = "";
+  const btn = $("#saveAllBtn"), oldTxt = btn.textContent;
+  btn.disabled = true; btn.textContent = "正在加入…";
+  const rawText = $("#pasteBox").value.trim().slice(0, 2000);
+  const rest = [], batch = [], touchedIds = new Set();
+  let added = 0, updated = 0, skipped = 0, cancelled = false;
+  try {
+    for (let i = 0; i < parsed.length; i++) {
+      const p = parsed[i];
+      const ms = mergedSrc(p);
+      const src = {
+        app: ms.app, group: ms.group, sender: ms.sender, postedAt: ms.postedAt,
+        importedAt: new Date().toISOString().slice(0, 10)
+      };
+      if (batch.some(x => sameItem(x, p))) { skipped++; rest.push(p); continue; }
+      const c = candOf(p);
+      let tgt = p._tgtId ? (items.find(x => x.id === p._tgtId) || null) : null;
+      if (!tgt && c.same) tgt = c.same.it;
+      const changes = tgt ? diffList(tgt, p) : [];
+      let act = p._act || "";
+      if (act === "update" && !tgt) act = "";
+      if (!act) {
+        if (c.same) {
+          if (!changes.length) act = "skip";            /* 完全一样，默认不重复加 */
+          else if (askAll === "update" || askAll === "new") act = askAll;
+          else {
+            const ans = await askDup({ ...p, src: ms }, c.same.it, changes);
+            if (ans === "cancel") { rest.push(...parsed.slice(i)); cancelled = true; break; }
+            act = ans;
+          }
+        } else if (c.other) {
+          act = askAll === "update" ? "update" : "new";  /* 名字像但来源不同：默认新增 */
+          if (act === "update") tgt = c.other.it;
+        } else act = "new";
+      }
+      if (act === "skip") { skipped++; rest.push(p); continue; }
+      if (act === "update" && tgt) {
+        applyUpdate(tgt, p, src, p.raw || rawText);
+        batch.push(tgt); updated++; touchedIds.add(tgt.id);
+        continue;
+      }
+      const it = { ...p, src, raw: p.raw || rawText, done: false, createdAt: Date.now() };
+      delete it._act; delete it._tgtId;
+      items.push(it); batch.push(it); added++;
+    }
+  } catch (err) {
+    console.error(err);
+    toast("出错了：" + ((err && err.message) || "未知原因"), 3200);
+  } finally {
+    saving = false; btn.disabled = false; btn.textContent = oldTxt || "全部加入计划";
+  }
   if (!added && !updated) {
     renderParsed();
-    return toast("这 " + skipped + " 条和计划里一模一样，没有重复加入", 3200);
+    return toast(cancelled ? "已停下，计划没有改动" : "这 " + skipped + " 条和计划里一样，没有重复加入", 3200);
   }
   save();
   parsed = rest; renderParsed();
@@ -1031,11 +1185,11 @@ $("#saveAllBtn").addEventListener("click", () => {
   const parts = [];
   if (updated) parts.push("更新 " + updated + " 条");
   if (added) parts.push("新增 " + added + " 条");
-  if (skipped) parts.push("跳过 " + skipped + " 条重复");
-  const msg = "已" + parts.join("，");
+  if (skipped) parts.push("跳过 " + skipped + " 条");
+  const msg = "已" + parts.join("，") + (cancelled ? "（剩下的没处理，先停下了）" : "");
   if (parsed.length) {
     renderPlan();
-    toast(msg + "；剩下的可继续手动处理", 4400);
+    toast(msg + "；剩下的留在上面可继续处理", 4400);
   } else {
     if (updated) touchedIds.forEach(id => expanded.add(id));
     switchTab("plan"); renderPlan();
@@ -1074,6 +1228,83 @@ $("#planList").addEventListener("click", e => {
     }
   }
 });
+
+/* 在编辑弹层里就地显示“疑似重复”的确认块，不打乱你已经填好的内容 */
+function showDupAsk(np, tgt, changes, note, val) {
+  const old = document.getElementById("dupAsk");
+  if (old) old.remove();
+  const box = document.createElement("div");
+  box.id = "dupAsk";
+  box.className = "updbox dupask";
+  box.innerHTML = '<b>计划里已经有一条很像的</b>'
+    + '<div class="dupcmp" style="margin:7px 0 0">'
+    + '<div><div class="dch">这次要填的</div><b>' + esc(np.title) + '</b><div class="pm">' + esc(fmtWhen(np)) + '</div><div class="pm">' + (np.location ? esc(np.location) : "没填地点") + ' · ' + esc(srcLabel(np.src)) + '</div></div>'
+    + '<div class="old"><div class="dch">计划里已有的</div><b>' + esc(tgt.title) + '</b><div class="pm">' + esc(fmtWhen(tgt)) + '</div><div class="pm">' + (tgt.location ? esc(tgt.location) : "没有地点") + ' · ' + esc(srcLabel(tgt.src)) + '</div></div>'
+    + '</div>'
+    + (changes.length ? '<div style="margin-top:7px">' + changes.map(c => "· " + esc(c)).join("<br>") + '</div>' : '<div style="margin-top:7px">两边内容完全一样，再加就是重复了。</div>')
+    + (note ? '<div class="pm" style="margin-top:5px;color:#8a6d00">' + esc(note) + '</div>' : "")
+    + '<div class="updopt">'
+    + '<button data-d="update"' + (changes.length ? ' class="on"' : "") + '>更新那条</button>'
+    + '<button data-d="new"' + (changes.length ? "" : ' class="on warn"') + '>还是加一条</button>'
+    + '<button data-d="cancel" class="neutral">不改了</button>'
+    + '</div>';
+  $("#sheetPanel").appendChild(box);
+  setTimeout(() => { try { box.scrollIntoView({ block: "center", behavior: "smooth" }); } catch (e) { box.scrollIntoView(); } }, 30);
+  box.addEventListener("click", ev => {
+    const b = ev.target.closest("[data-d]"); if (!b) return;
+    const d = b.dataset.d;
+    if (d === "cancel") { box.remove(); return; }
+    if (d === "update") {
+      applyUpdate(tgt, np, np.src || {}, "");
+      save(); closeSheet(); expanded.add(tgt.id); renderPlan();
+      return toast("已更新「" + tgt.title + "」：" + (changes.join("；") || "内容未变，只记了一次来源"), 4200);
+    }
+    /* 还是加一条：把选填项按输入原样存进去 */
+    const it = { ...np, src: np.src || {}, done: false, createdAt: Date.now() };
+    delete it._act; delete it._tgtId;
+    items.push(it);
+    save(); closeSheet(); renderPlan(); toast("已新增「" + it.title + "」");
+  });
+}
+/* 查找已有计划并直接改：更新旧记录，不是新增 */
+function openUpdPicker() {
+  const paint = q => {
+    const kw = String(q || "").trim().toLowerCase();
+    const list = items
+      .filter(it => !kw || normTitle(it.title).indexOf(normTitle(kw)) >= 0
+        || String(it.location || "").toLowerCase().indexOf(kw) >= 0
+        || srcLabel(it.src).toLowerCase().indexOf(kw) >= 0)
+      .sort((a, b) => {
+        const d = (a.done ? 1 : 0) - (b.done ? 1 : 0);
+        if (d) return d;
+        return (a.date + (a.time || "")) < (b.date + (b.time || "")) ? -1 : 1;
+      });
+    const box = $("#updPickList"); if (!box) return;
+    if (!items.length) { box.innerHTML = '<p class="hint">计划里还没有任何事项。</p>'; return; }
+    if (!list.length) { box.innerHTML = '<p class="hint">没有找到「' + esc(q) + '」，换个词试试（事项名、地点、群名都能搜）。</p>'; return; }
+    box.innerHTML = list.slice(0, 40).map(it =>
+      '<button class="prow" data-pid="' + it.id + '"><b>' + esc(it.title) + '</b>' + (it.done ? '<span class="pdn">已完成</span>' : "") +
+      '<div class="pm">' + esc(fmtWhen(it)) + (it.location ? " · " + esc(it.location) : "") + (it.isDeadline ? " · 截止事项" : "") + '</div>' +
+      '<div class="pm">' + esc(srcLabel(it.src)) + (it.updatedAt ? " · 已改过" : "") + '</div></button>').join("");
+  };
+  $("#sheetPanel").innerHTML = `
+    <h3>更新已有的计划</h3>
+    <p class="hint" style="margin:-2px 2px 8px">搜到那条要改的计划，点一下就能改时间 / 地点 / 备注，保存后是<b>替换原来那条</b>，不会多出一条。</p>
+    <input class="mini" id="updQ" placeholder="搜索：事项名 / 地点 / 群名" autocomplete="off">
+    <div class="picker" id="updPickList"></div>
+    <button class="btn ghost" id="updCancel" style="margin-top:6px">取消</button>`;
+  $("#sheet").classList.add("on");
+  paint("");
+  $("#updQ").oninput = e => paint(e.target.value);
+  $("#updQ").focus();
+  $("#updCancel").onclick = closeSheet;
+  $("#updPickList").onclick = e => {
+    const b = e.target.closest("[data-pid]"); if (!b) return;
+    const it = items.find(x => x.id === b.dataset.pid);
+    if (it) { closeSheet(); setTimeout(() => openEditor(it), 60); }
+  };
+}
+$("#updPickBtn").addEventListener("click", openUpdPicker);
 
 /* ================= 编辑弹层 ================= */
 function openEditor(it, focusSrc) {
@@ -1125,18 +1356,15 @@ function openEditor(it, focusSrc) {
     };
     if (isNew) {
       const cand = { ...cur, ...val };
-      const other = items.find(x => sameItem(x, cand));
-      if (other) {
-        closeSheet();
-        return toast("已经有一条一样的：「" + other.title + "」" + dLabel(other.date) + " " + (other.time || "全天"), 3600);
-      }
-      /* 同名（或极像）的旧记录 → 当成改期/换地点，直接更新，不新增 */
-      const tgt = findTarget(cand);
+      /* 名字像 / 来源像 → 不自动处理，先问你 */
+      const cands = findCandidates(cand);
+      const same = cands.find(c => c.sameSrc) || null;
+      const tgt = same ? same.it : (cands[0] ? cands[0].it : null);
       if (tgt) {
         const changes = diffList(tgt, cand);
-        applyUpdate(tgt, cand, cand.src || {}, "");
-        save(); closeSheet(); expanded.add(tgt.id); renderPlan();
-        return toast("已更新「" + tgt.title + "」：" + changes.join("；") + "（没有重复添加）", 4600);
+        const note = same ? "事项名和来源都对上了。" : (cands[0].srcNote || "");
+        showDupAsk(cand, tgt, changes, note, val);
+        return;
       }
       items.push(cand);
     } else {
@@ -1643,7 +1871,7 @@ $("#ocrFile").addEventListener("change", async e => {
 });
 
 /* ================= 版本与更新 ================= */
-const BUILD = "2026-12-14.15";
+const BUILD = "2026-12-14.16";
 (function paintBuild() {
   const el = $("#buildLabel"), vt = $("#verText");
   if (el) el.textContent = "版本 " + BUILD;
