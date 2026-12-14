@@ -21,7 +21,10 @@
     s = s.replace(/^([\u4e00-\u9fa5A-Za-z0-9_\-]{1,12})\s+\d{1,2}:\d{2}(?::\d{2})?\s*/, "");
     /* 只有“名字：”才算发送人；冒号后紧跟数字的（如 18:00）不动 */
     s = s.replace(/^\s*([\u4e00-\u9fa5A-Za-z_\-]{1,6})\s*[:\uff1a]\s*(?!\d)/, function (m, name) {
-      return /^(通知|公告|注意|提醒|时间|地点|备注|备注信息|ps|PS|注)$/.test(name) ? m : "";
+      if (/^(通知|公告|注意|提醒|时间|地点|备注|备注信息|ps|PS|注)$/.test(name)) return m;
+      /* 冒号前本身就是事件词时（如“批改网作文：”“预习任务：”），不是人名，保留 */
+      if (/作业|作文|报告|测验|习题|任务|论文|实验|考试|讲座|会议|班会|报名|选题|预习|复习|活动|比赛|培训|体检|缴费|提交/.test(name)) return m;
+      return "";
     });
     return s.trim();
   }
@@ -39,9 +42,9 @@
   REL_DAY["\u4eca\u513f"] = 0; REL_DAY["\u660e\u5929"] = 1; REL_DAY["\u660e\u65e5"] = 1;
   REL_DAY["\u660e\u665a"] = 1; REL_DAY["\u540e\u5929"] = 2; REL_DAY["\u5927\u540e\u5929"] = 3;
 
-  var PERIOD = { "\u51cc\u6668": "am", "\u65e9\u4e0a": "am", "\u65e9\u6668": "am", "\u4e0a\u5348": "am", "\u4e2d\u5348": "noon",
-    "\u4e0b\u5348": "pm", "\u508d\u665a": "pm", "\u665a\u4e0a": "pm", "\u591c\u91cc": "pm", "\u665a\u95f4": "pm" };
-  var PERIOD_RE = "(\u51cc\u6668|\u65e9\u4e0a|\u65e9\u6668|\u4e0a\u5348|\u4e2d\u5348|\u4e0b\u5348|\u508d\u665a|\u665a\u4e0a|\u591c\u91cc|\u665a\u95f4)?";
+  var PERIOD = { "凌晨": "am", "早上": "am", "早晨": "am", "上午": "am", "中午": "noon",
+    "下午": "pm", "傍晚": "pm", "晚上": "pm", "夜里": "pm", "晚间": "pm", "晚": "pm", "夜": "pm" };
+  var PERIOD_RE = "(凌晨|早上|早晨|上午|中午|下午|傍晚|晚上|夜里|晚间|晚|夜)?";
 
   /* 返回 {date, time, hits:[[text]], deadlineHint} */
   function scanTime(str, base) {
@@ -103,10 +106,13 @@
     var t2 = s.match(new RegExp("(?<!\\d)" + PERIOD_RE + "\\s*(\\d{1,2})\\s*[:]\\s*(\\d{2})(?!\\d)"));
     if (t2 && +t2[2] <= 24 && +t2[3] <= 59) {
       var per2 = t2[1] ? PERIOD[t2[1]] : null;
-      var hh = +t2[2] === 24 ? 0 : +t2[2];
+      var raw2 = +t2[2], mm2 = +t2[3];
+      var hh = raw2 === 24 ? 0 : raw2;
       if ((per2 === "pm" || per2 === "noon") && hh < 12) hh += 12;
       if (per2 === "am" && hh === 12) hh = 0;
-      time = pad(hh) + ":" + t2[3];
+      /* 24:00 与“晚上12点”都表示当天结束，按 23:59 处理，避免落到次日 00:00 */
+      if (raw2 === 24 || (per2 === "pm" && raw2 === 12)) { hh = 23; mm2 = 59; }
+      time = pad(hh) + ":" + pad(mm2);
       hits.push(t2[0]);
     }
     if (!time) {
@@ -115,6 +121,7 @@
         var per = t3[1] ? PERIOD[t3[1]] : null;
         var h = cn2num(t3[2]);
         if (!isNaN(h)) {
+          var isEndOfDay = (per === "pm" && h === 12);
           if (per === "pm" && h < 12) h += 12;
           if (per === "noon" && h < 12) h += 12;
           if (per === "am" && h === 12) h = 0;
@@ -123,6 +130,7 @@
             if (t3[3] === "\u534a") mi = 30;
             else { var q = cn2num(t3[3].replace(/\s*\u5206/g, "")); if (!isNaN(q)) mi = q; }
           }
+          if (isEndOfDay) { h = 23; mi = 59; }
           if (h >= 0 && h <= 23 && mi >= 0 && mi <= 59) { time = pad(h) + ":" + pad(mi); hits.push(t3[0]); }
         }
       }
@@ -177,11 +185,16 @@
       .replace(/(?:\u4e0b\u4e0b|\u4e0b|\u672c|\u8fd9|\u4e0a)?(?:\u5468|\u661f\u671f|\u793c\u62dc)[\u4e00\u4e8c\u4e09\u56db\u4e94\u516d\u65e5\u5929]/g, "")
       .replace(/(?:\d{1,2}\u6708)?\d{1,2}[\u65e5\u53f7]/g, "")
       .replace(/\d{1,2}\s*[:\uff1a]\s*\d{2}/g, "")
-      .replace(/(?:\u51cc\u6668|\u65e9\u4e0a|\u65e9\u6668|\u4e0a\u5348|\u4e2d\u5348|\u4e0b\u5348|\u508d\u665a|\u665a\u4e0a|\u591c\u91cc)?\s*\d{1,2}\s*[\u70b9\u65f6]\s*(?:\u534a|\d{1,2}\s*\u5206?)?/g, "")
+      .replace(/(?:\u51cc\u6668|\u65e9\u4e0a|\u65e9\u6668|\u4e0a\u5348|\u4e2d\u5348|\u4e0b\u5348|\u508d\u665a|\u665a\u4e0a|\u591c\u91cc|\u665a|\u591c)?\s*\d{1,2}\s*[\u70b9\u65f6]\s*(?:\u534a|\d{1,2}\s*\u5206?)?/g, "")
       .replace(/(?:\u4eca\u5929|\u660e\u5929|\u540e\u5929|\u5927\u540e\u5929|\u4eca\u665a|\u660e\u665a)/g, "");
     t = t.replace(LEAD, "");
     t = t.replace(TAIL, "");
-    t = t.replace(/[\s\u3000]+/g, "");
+    var hasLatin = /[A-Za-z]/.test(t);
+    if (hasLatin) {
+      t = t.replace(/[\u3000]+/g, " ").replace(/\s{2,}/g, " ").trim();
+    } else {
+      t = t.replace(/[\s\u3000]+/g, "");
+    }
     t = t.replace(/^[\u7684\u4e86\u554a\u5440\u54e6\u5427\u5462\uff0c,:\uff1a\u3001]+/, "");
     for (var k = 0; k < 3; k++) {
       var before = t;
@@ -206,7 +219,7 @@
   }
 
   /* ---- 事件名词：把“开主题班会”“进行体测”这类动宾短语锚出来 ---- */
-  var EV_NOUNS = ("课程设计报告|实习基地|实训基地|毕业设计论文|实验报告|考研报名|四六级报名|主题班会|党支部会议|支部会议|课程设计|毕业设计|学术报告|报告会|交流会|座谈会|宣讲会|招聘会|双选会|运动会|志愿活动|志愿服务|中期检查|申请材料|大扫除|主题讲座|学术讲座|年级大会|开题报告|四六级|班委会|表演|论文|作业|实验|实习|实训|答辩|开题|体检|体测|军训|献血|考试|补考|缓考|测验|测试|面试|笔试|培训|排练|彩排|演出|晚会|展览|比赛|竞赛|活动|聚餐|值日|值班|清扫|选课|退课|评教|注册|报名|缴费|交费|领取|签到|参观|班会|组会|例会|会议|党课|团课|讲座|材料")
+  var EV_NOUNS = ("课程设计报告|实习基地|实训基地|预习任务|单元测验|课程论文|读书报告|听课记录|大作业|小组作业|作文|习题|题库|小测|互评|讨论|任务|周报|日志|毕业设计论文|实验报告|考研报名|四六级报名|主题班会|党支部会议|支部会议|课程设计|毕业设计|学术报告|报告会|交流会|座谈会|宣讲会|招聘会|双选会|运动会|志愿活动|志愿服务|中期检查|申请材料|大扫除|主题讲座|学术讲座|年级大会|开题报告|四六级|班委会|表演|论文|作业|实验|实习|实训|答辩|开题|体检|体测|军训|献血|考试|补考|缓考|测验|测试|面试|笔试|培训|排练|彩排|演出|晚会|展览|比赛|竞赛|活动|聚餐|值日|值班|清扫|选课|退课|评教|注册|报名|缴费|交费|领取|签到|参观|班会|组会|例会|会议|党课|团课|讲座|材料")
     .split("|").sort(function (a, b) { return b.length - a.length; });
 
   var PRE1 = "去开上听办做打讲读背写画买借还交发送填领报选考查复改检收搬洗取付缴赔消参聚召排演跑搜照录打";
@@ -234,8 +247,14 @@
     var n = nounAt(s);
     if (n) {
       var st = n.at, end = n.at + n.len;
-      var p2 = s.slice(Math.max(0, n.at - 2), n.at);
-      var p1 = s.slice(Math.max(0, n.at - 1), n.at);
+      /* 向前：第7章/第3讲/实验/单元 等限定词 */
+      var qm = s.slice(0, n.at).match(/(?:第[一二三四五六七八九十\d]{1,3}[章讲次周节课]|阶段|模块|专题)[\s]*$/);
+      if (qm) st -= qm[0].length;
+      /* 向后：实验报告四、作业2 这类序号 */
+      var pm2 = s.slice(end).match(/^[一二三四五六七八九十\d]{1,2}(?![点分秒章节])/);
+      if (pm2) end += pm2[0].length;
+      var p2 = s.slice(Math.max(0, st - 2), st);
+      var p1 = s.slice(Math.max(0, st - 1), st);
       if (PRE2.indexOf(p2) >= 0) st -= 2;
       else if (PRE1.indexOf(p1) >= 0) st -= 1;
       if (st > 0) {
@@ -273,6 +292,17 @@
       if (sc > bestSc) { bestSc = sc; best = c; }
     }
     return shapeTitle(best || clauses[0] || "");
+  }
+
+  /* ---- 在线教学平台：出现在地点里要剔掉，并单独记到备注 ---- */
+  var PLATFORMS = ["中国大学MOOC", "学堂在线", "智慧树", "知到", "雨课堂", "课堂派", "学习通", "超星", "批改网",
+    "MOOC", "慕课", "U校园", "iSmart", "钉钉", "腾讯课堂", "教务系统", "学在城院", "泛雅", "云班课"];
+  function scanPlatform(str) {
+    var s = String(str || "");
+    for (var i = 0; i < PLATFORMS.length; i++) {
+      if (s.indexOf(PLATFORMS[i]) >= 0) return PLATFORMS[i];
+    }
+    return "";
   }
 
   var NOTE_HINT = /(?:\u5e26|\u643a\u5e26|\u81ea\u5907|\u51c6\u5907|\u7a7f|\u4f69\u6234|\u6750\u6599|\u8d39\u7528|\u5143|\u6821\u56ed\u5361|\u5b66\u751f\u8bc1|\u8eab\u4efd\u8bc1|\u53e3\u7f69|\u8868\u683c|\u62a5\u544a|\u8bba\u6587|\u53d1\u5230|\u90ae\u7bb1|\u63a5\u9f99|\u5206\u7ec4|\u5206\u5de5|\u4e0d\u5f97|\u7981\u6b62|\u8fdf\u5230|\u8bf7\u5047|\u4e8b\u5047|\u63d0\u524d|\u5ef6\u671f|\u7b2c[\u4e00\u4e8c\u4e09\u56db\u4e94\u516d\u4e03\u516b\u4e5d\u5341\d]{1,3}\u8282)/;
@@ -335,7 +365,7 @@
       var date = t.date || ymd(base);
 
       var loc = scanPlace(g) || shared;
-      var isDeadline = /(\u622a[\u6b62\u81f3]|\u4e4b\u524d|\u4ee5\u524d|\u524d\u4ea4|\u524d\u63d0\u4ea4|\u524d\u53d1|\u524d\u5b8c\u6210|\u524d\u4e0a\u4f20|\u62a5\u540d\u622a\u6b62|deadline|\u6700\u665a|\u4e0d\u5f97\u665a\u4e8e|(?:\d{1,2}\s*[\u70b9\u65e5\u53f7\u65f6]|\d{1,2}\s*\u6708\s*\d{1,2}\s*[\u65e5\u53f7])\s*(?:\u4e4b)?\u524d)/i.test(g);
+      var isDeadline = /(截[止至]|之前|以前|前交|前提交|前发|前完成|前上传|前交齐|报名截止|截止时间|deadline|ddl|最晚|不得晚于|(?:(?:周|星期|礼拜)[一二三四五六日天]|\d{1,2}\s*[点日号时]|\d{1,2}\s*月\s*\d{1,2}\s*[日号])\s*(?:之)?前)/i.test(g);
 
       /* 去掉时间与地点文字 */
       var rest = g;
@@ -353,7 +383,23 @@
       title = title.replace(/^(?:\u5728|\u4e8e|\u5230|\u7ed9|\u628a|\u5c06|\u548c|\u4e0e|\u53ca|\u5411)+/, "");
       if (!title) title = "\u672a\u547d\u540d\u4e8b\u9879";
 
+      /* 平台名既不能当地点，也不能塞进标题，单独记到备注 */
+      var plat = scanPlatform(g) || scanPlatform(loc);
+      if (loc && scanPlatform(loc)) loc = "";
+
+      /* 课程名《机器人学》放到标题前，便于一眼看清是哪门课 */
+      var courseM = g.match(/《([^》]{1,18})》/);
+      var course = courseM ? courseM[1].trim() : "";
+      if (course && title.indexOf(course) < 0 && (course.length + title.length) <= 16) {
+        title = "《" + course + "》" + title;
+      }
+
       var note = pickNote(clauses, title) || periodNote;
+      var extra = [];
+      if (course && title.indexOf("《" + course + "》") < 0) extra.push("课程：" + course);
+      if (plat) extra.push("平台：" + plat);
+      if (extra.length) note = (note ? note + "；" : "") + extra.join("；");
+
       var key = title + "|" + date + "|" + t.time;
       if (seen[key]) continue;
       seen[key] = 1;
