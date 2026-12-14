@@ -469,7 +469,7 @@ function cardHTML(it) {
 function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
 
 /* 从原文里猜「哪个群、谁发的、哪天发的」——猜不到就留空，不编造 */
-const PLAT_NAMES = ["超星学习通", "课堂派", "学习通", "雨课堂", "批改网", "智慧树", "知到", "钉钉", "腾讯会议", "企业微信"];
+const PLAT_NAMES = ["中国大学MOOC", "超星学习通", "课堂派", "学习通", "雨课堂", "批改网", "智慧树", "知到", "学堂在线", "慕课网", "钉钉", "腾讯会议", "企业微信", "慕课"];
 /* 认出截图来自哪个 App：强特征词权重 3，弱特征词权重 1，同分看谁先出现 */
 const APP_RULES = [
   { app: "微信", emoji: "💬", strong: ["文件传输助手", "订阅号", "朋友圈", "按住 说话", "聊天信息", "微信团队", "服务通知", "群聊的聊天记录", "拍了拍", "转账"], weak: ["微信", "撤回了一条消息", "语音通话", "群公告", "@所有人"] },
@@ -477,6 +477,9 @@ const APP_RULES = [
   { app: "课堂派", emoji: "📚", strong: ["课堂派"], weak: ["考勤", "课件", "讨论区", "题库", "作业"] },
   { app: "学习通", emoji: "📖", strong: ["学习通", "超星"], weak: ["签到", "章节", "考试", "作业"] },
   { app: "雨课堂", emoji: "🌧", strong: ["雨课堂"], weak: ["弹幕", "随堂练习", "扫码签到", "投票"] },
+  { app: "中国大学MOOC", emoji: "🎓", strong: ["中国大学MOOC", "中国大学mooc", "icourse163", "慕课网", "imooc", "学堂在线"], weak: ["慕课", "MOOC", "单元测验", "单元作业", "互评", "讨论区"] },
+  { app: "智慧树", emoji: "🌳", strong: ["智慧树", "知到"], weak: ["见面课", "章节测验", "学习进度"] },
+  { app: "慕课", emoji: "🎓", strong: ["慕课", "MOOC", "mooc"], weak: ["单元测验", "单元作业", "互评", "测验"] },
   { app: "批改网", emoji: "✍️", strong: ["批改网"], weak: ["相似度", "机器评分", "教师评语", "作文"] },
   { app: "钉钉", emoji: "📌", strong: ["钉钉", "DING"], weak: ["考勤打卡", "工作台"] },
   { app: "企业微信", emoji: "🏢", strong: ["企业微信", "企微"], weak: [] },
@@ -508,7 +511,7 @@ function findPosted(raw) {
   const lines = raw.split(/\n/).map(s => s.trim()).filter(Boolean);
   const dateRe = /(\d{4}\s*[-/年]\s*\d{1,2}\s*[-/月]\s*\d{1,2}\s*日?|\d{1,2}\s*[-/月]\s*\d{1,2}\s*日?)\s*(\d{1,2}\s*[:：]\s*\d{2})?/;
   const relRe = /(今天|昨天|前天|星期[一二三四五六日天]|周[一二三四五六日天])\s*(\d{1,2}\s*[:：]\s*\d{2})/;
-  const skip = /截止|到期|之前|前提交|请于|须于|务必于|按时/;
+  const skip = /截止|到期|之前|前提交|请于|须于|务必于|按时|签到|上课|直播/;
   const take = m => (m[1] + " " + (m[2] || "")).replace(/：/g, ":").replace(/\s+/g, " ").trim();
   /* 单独一行的「15:02 / 下午3:02」几乎都是截图里的消息时间 */
   const timeOnly = /^(上午|下午|中午|晚上|凌晨)?\s*(\d{1,2}[:：]\d{2})$/;
@@ -525,6 +528,8 @@ function findPosted(raw) {
   }
   for (const ln of lines.slice(0, 18)) {
     if (skip.test(ln)) continue;
+    /* 只有时间戳那种短行，或写着「发布时间 / 发送」的行才算发布时刻，避免把事项本身的时间当发布 */
+    if (ln.replace(/\s/g, "").length > 24 && !/发布|发送|发于|更新时间/.test(ln)) continue;
     const m = ln.match(dateRe) || ln.match(relRe);
     if (m) return take(m);
   }
@@ -533,6 +538,7 @@ function findPosted(raw) {
 function guessSource(text) {
   const raw = String(text || "");
   const out = { group: "", sender: "", postedAt: "" };
+  const ga = guessApp(raw);
   let m = raw.match(/【([^】\n]{2,22}?(?:群|班|级|通知|公告|家长群))】/);
   if (!m) m = raw.match(/^[^\S\n]*([^\n:：]{2,22}?(?:班级群|班群|通知群|群|班))\s*[\(（]?\s*\d*\s*[\)）]?[^\S\n]*$/m);
   if (!m) m = raw.match(/(?:群名|群聊|群名称|来自)\s*[:：]\s*([^\n:：]{2,22})/);
@@ -541,6 +547,7 @@ function guessSource(text) {
     const head = raw.split(/\n/).slice(0, 4).join("\n");
     for (const p of PLAT_NAMES) if (head.indexOf(p) >= 0) { out.group = p; break; }
   }
+  if (!out.group && ga.app) out.group = ga.app;
   /* 发送人：行首「昵称：」，排除时间、平台名、字段名 */
   const lines = raw.split(/\n/).slice(0, 18);
   const roleRe = /^\s*(?:辅导员|班主任|老师|班长|助教|发布人|发送人|发送者|发布者)\s*[:：]\s*([\u4e00-\u9fa5A-Za-z][\u4e00-\u9fa5A-Za-z0-9_\-]{0,9})/;
@@ -569,7 +576,6 @@ function guessSource(text) {
     for (const ln of lines) if (standAlone.test(ln.trim())) { out.sender = ln.trim(); break; }
   }
   out.postedAt = findPosted(raw);
-  const ga = guessApp(raw);
   out.app = ga.app; out.appEmoji = ga.emoji; out.appSure = ga.sure;
   return out;
 }
@@ -638,7 +644,7 @@ const SYS = () => `你是日程提取助手。从用户粘贴的群聊消息中�
 5. title 必须是"动宾短语"式概括，像"交实验报告""开班会""拍毕业照""填奖学金申请表"这样，6 到 14 个字；不要照抄原句、不要截断半句话、不要带时间地点、不要带"请/各位/记得"这类词；一句话里有多件事就拆成多条。
 6. note：补充要求（带什么材料、注意事项），没有就空。
 7. 只提取真实存在的事项，不要凭空补充；消息里的问候、表情、与日程无关的闲聊忽略。
-8. source 记录消息来源：app 是消息来自哪个应用（微信/QQ/课堂派/学习通/雨课堂/批改网/钉钉等，看不出来就空），group 是群名/课程群（如"机器人251班群"），sender 是发消息的人，postedAt 是这条消息的发布时间（原样，如"12月14日 15:02"）。原文里没有就留空字符串，绝不编造。
+8. source 记录消息来源：app 是消息来自哪个应用（微信/QQ/课堂派/学习通/雨课堂/中国大学MOOC/慕课/智慧树/批改网/钉钉等，看不出来就空），group 是群名/课程群（如"机器人251班群"），sender 是发消息的人，postedAt 是这条消息的发布时间（原样，如"12月14日 15:02"）。原文里没有就留空字符串，绝不编造。
 只输出 JSON，格式：
 {"events":[{"title":"","date":"YYYY-MM-DD","time":"HH:MM","location":"","note":"","isDeadline":false,"source":{"app":"","group":"","sender":"","postedAt":""}}]}
 没有可提取的事项时输出 {"events":[]}`;
@@ -927,7 +933,7 @@ function openEditor(it, focusSrc) {
   const cur = it || { id: uid(), title: "", date: today(), time: "", location: "", note: "", isDeadline: false, done: false };
   const isNew = !it;
   const s0 = cur.src || {};
-  const appList = ["", "微信", "QQ", "课堂派", "学习通", "雨课堂", "批改网", "钉钉", "企业微信", "腾讯会议", "邮件", "短信", "其他"];
+  const appList = ["", "微信", "QQ", "课堂派", "学习通", "雨课堂", "中国大学MOOC", "慕课", "智慧树", "知到", "批改网", "钉钉", "企业微信", "腾讯会议", "邮件", "短信", "其他"];
   if (s0.app && appList.indexOf(s0.app) < 0) appList.push(s0.app);
   $("#sheetPanel").innerHTML = `
     <h3>${isNew ? "新增计划" : "编辑计划"}</h3>
@@ -1476,7 +1482,7 @@ $("#ocrFile").addEventListener("change", async e => {
 });
 
 /* ================= 版本与更新 ================= */
-const BUILD = "2026-12-14.13";
+const BUILD = "2026-12-14.14";
 (function paintBuild() {
   const el = $("#buildLabel"), vt = $("#verText");
   if (el) el.textContent = "版本 " + BUILD;
