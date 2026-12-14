@@ -584,21 +584,24 @@ function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "
 
 /* 从原文里猜「哪个群、谁发的、哪天发的」——猜不到就留空，不编造 */
 const PLAT_NAMES = ["中国大学MOOC", "超星学习通", "课堂派", "学习通", "雨课堂", "批改网", "智慧树", "知到", "学堂在线", "慕课网", "钉钉", "腾讯会议", "企业微信", "慕课"];
-/* 认出截图来自哪个 App：强特征词权重 3，弱特征词权重 1，同分看谁先出现
-   min = 至少多少分才算这个 App（邮件/短信这类词太容易在聊天正文里出现，必须够硬才认） */
+/* 认出截图来自哪个 App：
+   lit = 界面上直接印着这个名字，命中 +10（几乎等于确认）；
+   strong = 强特征 +3；weak = 弱特征 +1（课件/作业/讨论区 这种太通用，凑够 min 才算） */
 const APP_RULES = [
   { app: "微信", emoji: "💬", strong: ["文件传输助手", "订阅号", "朋友圈", "按住 说话", "聊天信息", "微信团队", "服务通知", "群聊的聊天记录", "拍了拍", "转账"], weak: ["微信", "撤回了一条消息", "语音通话", "群公告", "@所有人"] },
   { app: "QQ", emoji: "🐧", strong: ["厘米秀", "QQ群", "群文件", "看点", "QQ空间", "手机QQ", "我的QQ", "@全体成员", "群名片", "QQ等级"], weak: ["qq", "@qq.com", "撤回了一条消息", "群公告", "在线", "群应用", "管理员", "群主", "群聊"] },
-  { app: "课堂派", emoji: "📚", strong: ["课堂派"], weak: ["考勤", "课件", "讨论区", "题库", "作业"] },
-  { app: "学习通", emoji: "📖", strong: ["学习通", "超星"], weak: ["签到", "章节", "考试", "作业"] },
-  { app: "雨课堂", emoji: "🌧", strong: ["雨课堂"], weak: ["弹幕", "随堂练习", "扫码签到", "投票"] },
-  { app: "中国大学MOOC", emoji: "🎓", strong: ["中国大学MOOC", "中国大学mooc", "icourse163", "慕课网", "imooc", "学堂在线"], weak: ["慕课", "MOOC", "单元测验", "单元作业", "互评", "讨论区"] },
-  { app: "智慧树", emoji: "🌳", strong: ["智慧树", "知到"], weak: ["见面课", "章节测验", "学习进度"] },
-  { app: "慕课", emoji: "🎓", strong: ["慕课", "MOOC", "mooc"], weak: ["单元测验", "单元作业", "互评", "测验"] },
-  { app: "批改网", emoji: "✍️", strong: ["批改网"], weak: ["相似度", "机器评分", "教师评语", "作文"] },
-  { app: "钉钉", emoji: "📌", strong: ["钉钉", "DING"], weak: ["考勤打卡", "工作台"] },
-  { app: "企业微信", emoji: "🏢", strong: ["企业微信", "企微"], weak: [] },
-  { app: "腾讯会议", emoji: "🎥", strong: ["腾讯会议", "会议号"], weak: ["入会", "共享屏幕"] },
+  { app: "课堂派", emoji: "📚", lit: ["课堂派"], weak: ["考勤", "课件", "讨论区", "题库", "作业", "测验"], min: 4 },
+  { app: "学习通", emoji: "📖", lit: ["学习通", "超星"], weak: ["签到", "章节", "考试", "作业", "讨论"], min: 4 },
+  { app: "雨课堂", emoji: "🌧", lit: ["雨课堂"], weak: ["弹幕", "随堂练习", "扫码签到", "投票"], min: 4 },
+  { app: "中国大学MOOC", emoji: "🎓", lit: ["中国大学MOOC", "中国大学mooc", "icourse163", "慕课网", "imooc", "学堂在线"],
+    strong: ["学生互评", "单元测验", "课程大纲", "课时"],
+    weak: ["慕课", "MOOC", "单元作业", "互评", "讨论区", "考核", "进入测验", "自测题", "总评", "课件"] },
+  { app: "智慧树", emoji: "🌳", lit: ["智慧树", "知到"], weak: ["见面课", "章节测验", "学习进度"], min: 4 },
+  { app: "慕课", emoji: "🎓", strong: ["慕课", "MOOC", "mooc"], weak: ["单元测验", "单元作业", "互评", "测验", "考核"], min: 2 },
+  { app: "批改网", emoji: "✍️", lit: ["批改网"], weak: ["相似度", "机器评分", "教师评语", "作文"], min: 4 },
+  { app: "钉钉", emoji: "📌", lit: ["钉钉"], strong: ["DING"], weak: ["考勤打卡", "工作台"], min: 4 },
+  { app: "企业微信", emoji: "🏢", lit: ["企业微信", "企微"], strong: [], weak: [] },
+  { app: "腾讯会议", emoji: "🎥", lit: ["腾讯会议"], strong: ["会议号"], weak: ["入会", "共享屏幕"], min: 4 },
   /* 邮件只看「邮件界面自己才有的东西」：正文里出现一个邮箱地址、或写了「主题 / 附件」，都不算邮件 */
   { app: "邮件", emoji: "📧", strong: ["收件箱", "发件箱", "发件人", "收件人", "抄送", "邮件主题", "qq邮箱", "163邮箱", "126邮箱", "网易邮箱", "outlook", "foxmail", "邮件详情"], weak: ["主题", "附件", "邮箱", "邮件"], min: 3 },
   { app: "短信", emoji: "✉️", strong: ["iMessage", "短信"], weak: ["信息", "验证码"], min: 3 }
@@ -611,8 +614,9 @@ function guessApp(text) {
   let best = null;
   for (const r of APP_RULES) {
     let score = 0, first = 1e9;
-    for (const k of r.strong) { const i = hay.indexOf(k); if (i >= 0) { score += 3; if (i < first) first = i; } }
-    for (const k of r.weak) { const i = hay.indexOf(k); if (i >= 0) { score += 1; if (i < first) first = i; } }
+    for (const k of (r.lit || [])) { const i = hay.indexOf(k); if (i >= 0) { score += 10; if (i < first) first = i; } }
+    for (const k of (r.strong || [])) { const i = hay.indexOf(k); if (i >= 0) { score += 3; if (i < first) first = i; } }
+    for (const k of (r.weak || [])) { const i = hay.indexOf(k); if (i >= 0) { score += 1; if (i < first) first = i; } }
     if (!score) continue;
     if (r.min && score < r.min) continue;
     if (!best || score > best.score || (score === best.score && first < best.first)) best = { app: r.app, emoji: r.emoji, score, first };
@@ -647,7 +651,8 @@ function findPosted(raw) {
     if (skip.test(ln)) continue;
     if (ln.replace(/\s/g, "").length <= 14) {
       const m = ln.match(relRe) || ln.match(dateRe);
-      if (m) return take(m);
+      const v = m ? plausStamp(take(m)) : "";
+      if (v) return v;
     }
   }
   for (const ln of lines.slice(0, 18)) {
@@ -655,8 +660,21 @@ function findPosted(raw) {
     /* 只有时间戳那种短行，或写着「发布时间 / 发送时间」的行才算发布时刻，避免把事项本身的时间当发布 */
     if (ln.replace(/\s/g, "").length > 24 && !/发布(?:时间|于)|发送(?:时间|于)|发于|更新时间/.test(ln)) continue;
     const m = ln.match(dateRe) || ln.match(relRe);
-    if (m) return take(m);
+    const v = m ? plausStamp(take(m)) : "";
+    if (v) return v;
   }
+  return "";
+}
+/* 排除「100/100 得分」这类被当成年月日的假时间：月 1-12、日 1-31、时 0-23 才算数 */
+function plausStamp(s) {
+  const t = String(s || "").replace(/\s+/g, "");
+  if (!t) return "";
+  const ym = t.match(/(\d{4})[-/年](\d{1,2})/);
+  if (ym) return s;
+  const md = t.match(/(\d{1,2})[-/月](\d{1,2})/);
+  if (md) return (+md[1] >= 1 && +md[1] <= 12 && +md[2] >= 1 && +md[2] <= 31) ? s : "";
+  const hm = t.match(/(\d{1,2})[:：](\d{2})/);
+  if (hm) return (+hm[1] <= 23 && +hm[2] <= 59) ? s : "";
   return "";
 }
 function guessSource(text) {
@@ -675,7 +693,7 @@ function guessSource(text) {
   /* 发送人：行首「昵称：」，或 QQ 群那种「管理员 群名片」，排除时间、平台名、字段名 */
   const lines = raw.split(/\n/).slice(0, 18);
   const roleRe = /^\s*(?:辅导员|班主任|老师|班长|助教|发布人|发送人|发送者|发布者|发件人|收件人|管理员|群管理|群主)\s*(?:[:：]\s*|\s+)([\u4e00-\u9fa5A-Za-z][\u4e00-\u9fa5A-Za-z0-9_\-]{0,9})/;
-  const badName = /^(\d|课|作业|实验|通知|截止|时间|地点|内容|备注|发布|发送|来源|群|班|科目|课程|辅导员|班主任|老师|附件|主题|文件|要求|说明|注意|收件|发件|抄送|全体)/;
+  const badName = /^(\d|课|作业|实验|通知|截止|时间|地点|内容|备注|发布|发送|来源|群|班|科目|课程|辅导员|班主任|老师|附件|主题|文件|要求|说明|注意|收件|发件|抄送|全体|得分|成绩|总分|分数|满分|批改|公布|提交|进入|立即|状态|类型|评阅|互评|剩余)/;
   for (const ln of lines) {
     const r = ln.match(roleRe);
     if (!r) continue;
@@ -984,11 +1002,51 @@ function srcLabel(s) {
   if (o.group && o.group !== o.app) bits.push(o.group);
   return bits.length ? bits.join(" · ") : "未记录来源";
 }
+/* ===== 序号：第九单元 / 第3周 / 第二次作业 / 12月30日 ===== */
+const CN_DIGIT = { 零: 0, 〇: 0, 一: 1, 二: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
+function cn2num(s) {
+  if (!s) return NaN;
+  if (/^\d+$/.test(s)) return +s;
+  let base = 0, cur = 0;
+  for (const ch of s) {
+    if (ch === "百") { base += (cur || 1) * 100; cur = 0; }
+    else if (ch === "十") { base += (cur || 1) * 10; cur = 0; }
+    else if (ch in CN_DIGIT) { cur = CN_DIGIT[ch]; }
+    else return NaN;
+  }
+  return base + cur;
+}
+/* 抽出“第几个单元/第几周/第几次/几月几日”这类序号，统一成 9单元 / 3周 / 2次 / 12月30日 */
+const SERIAL_UNIT = "单元|章|节|讲|课|周|次|期|组|实验|作业|题|篇|卷|页|月|日|号|点|班|楼|室";
+function serialOf(title) {
+  const t = normTitle(title);
+  const u = [], d = [];
+  const reU = new RegExp("([0-9]+|[零〇一二三四五六七八九十百两]+)(" + SERIAL_UNIT + ")", "g");
+  for (const m of t.matchAll(reU)) { const n = cn2num(m[1]); if (!isNaN(n)) u.push(n + m[2]); }
+  for (const m of t.matchAll(/第([0-9]+|[零〇一二三四五六七八九十百两]+)/g)) { const n = cn2num(m[1]); if (!isNaN(n)) d.push(String(n)); }
+  return { u, d };
+}
+/* 两件事的序号对不上（第九单元 ↔ 第十单元）就不是同一件事，相似度再高也不算 */
+function serialClash(a, b) {
+  const A = serialOf(a), B = serialOf(b);
+  if (A.u.length && B.u.length) return A.u.join("-") !== B.u.join("-");
+  if (A.d.length && B.d.length) return A.d.join("-") !== B.d.join("-");
+  return false;
+}
+/* 把「第九单元 / 第十周 / 第三次」里的中文序号换成阿拉伯数字，两种写法才比得下去 */
+function numNorm(s) {
+  const t = normTitle(stripUpd(s));
+  const fix = m => { const n = cn2num(m); return isNaN(n) ? m : String(n); };
+  return t
+    .replace(new RegExp("([零〇一二两三四五六七八九十百]{1,4})(?=" + SERIAL_UNIT + ")", "g"), fix)
+    .replace(/第([零〇一二两三四五六七八九十百]{1,4})/g, (m, g) => { const n = cn2num(g); return isNaN(n) ? m : "第" + n; });
+}
 /* 名字有多像：同名 1；互为包含 0.85；短名是长名子集 0.8；否则二元组 Dice */
 function nameScore(a, b) {
-  const x = normTitle(stripUpd(a)), y = normTitle(stripUpd(b));
+  const x = numNorm(a), y = numNorm(b);
   if (!x || !y || x.length < 2) return 0;
   if (x === y) return 1;
+  if (serialClash(a, b)) return 0;   /* 第九单元 vs 第十单元：不同的事 */
   if (x.indexOf(y) >= 0 || y.indexOf(x) >= 0) return 0.85;
   const d = titleDice(x, y);
   const short = x.length <= y.length ? x : y, long = short === x ? y : x;
@@ -1214,15 +1272,8 @@ $("#aiBtn").addEventListener("click", async () => {
   const btn = $("#aiBtn");
   btn.disabled = true; btn.innerHTML = '<span class="spin"></span>识别中…';
   try {
-    let list, engine = "ai", why = "";
-    try { list = await aiParse(text); }
-    catch (err) {
-      console.warn(err);
-      engine = "local";
-      why = (err && (err.message || err)) || "";
-      list = parsePlan(text).map(e => ({ ...e, id: uid() }));
-      if (!list.length) throw err;
-    }
+    const got = await extractList(text);
+    const list = got.list, engine = got.engine, why = got.why;
     parsed = list;
     if (!parsed.length) { toast("没识别出事项，试试把时间和地点写清楚"); return; }
     renderParsed();
@@ -2042,14 +2093,23 @@ async function ocrImage(file) {
   return String((data && data.text) || "");
 }
 /* 提取：先试 AI，失败退回本机规则引擎（手动粘贴和多图识别共用这一套） */
+const JUNK_NOTE = /^(即将截止|提交截止|截止时间|截止|开始|结束|总分\s*\d+|满分\s*\d+|得分\s*[\d/]*|成绩\s*[\d/]*|批改方式.*|成绩公布.*|进入作业|进入测验)$/;
+function tidyParsed(list) {
+  return (list || []).map(e => {
+    const o = { ...e, id: e.id || uid() };
+    const n = String(o.note || "").trim();
+    if (JUNK_NOTE.test(n)) o.note = "";        /* 「即将截止 / 总分25」这种界面碎片别当备注 */
+    return o;
+  });
+}
 async function extractList(text) {
   try {
     const list = await aiParse(text);
-    return { list: (list || []).map(e => ({ ...e, id: e.id || uid() })), engine: "ai", why: "" };
+    return { list: tidyParsed(list), engine: "ai", why: "" };
   } catch (err) {
     const list = parsePlan(text).map(e => ({ ...e, id: uid() }));
     if (!list.length) throw err;
-    return { list, engine: "local", why: (err && (err.message || err)) || "" };
+    return { list: tidyParsed(list), engine: "local", why: (err && (err.message || err)) || "" };
   }
 }
 /* 追加进识别结果：先识别的绝不被后面的顶掉；同一内容在两张截图里都出现只留一条 */
@@ -2147,7 +2207,7 @@ $("#ocrFile").addEventListener("change", async e => {
 });
 
 /* ================= 版本与更新 ================= */
-const BUILD = "2026-12-14.19";
+const BUILD = "2026-12-14.20";
 (function paintBuild() {
   const el = $("#buildLabel"), vt = $("#verText");
   if (el) el.textContent = "版本 " + BUILD;
