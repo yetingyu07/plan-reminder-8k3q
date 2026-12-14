@@ -140,7 +140,9 @@
       var ext = after.match(/^([A-Za-z]?\d{2,4})/);
       return ext ? m[1] + ext[1] : m[1];
     }
-    m = s.match(/(?:\u5728|\u4e8e|\u5230|\u53bb)\s*([\u4e00-\u9fa5A-Za-z0-9\-]{2,12}?)(?=\u96c6\u5408|\u4e0a\u8bfe|\u5f00\u4f1a|\u7b7e\u5230|\u8bb2\u5ea7|\u542c|\u4ea4|\u9886|\u53c2\u52a0|\u4e3e\u884c|\u4e3e\u529e|\u62a5\u5230|\u6392\u961f|\u70b9\u540d|\u51fa\u53d1|\u89c1|\u53d6|\u5f00|\u505a)/);
+    m = s.match(/(?:\u5728|\u4e8e)\s*([^\s\u5728\u70b9\u65e5\u53f7\uff0c,\u3002;\uff1b]{2,12}?)(?=\u8fdb\u884c|\u53c2\u52a0|\u5f00\u5c55|\u4e3e\u884c|\u4e3e\u529e|\u4f53\u6d4b|\u4f53\u68c0|\u8bad\u7ec3|\u6bd4\u8d5b|\u6392\u7ec3|\u96c6\u5408|\u4e0a\u8bfe|\u5f00\u4f1a|\u7b7e\u5230|\u8bb2\u5ea7|\u542c|\u4ea4|\u9886|\u53c2\u52a0|\u4e3e\u884c|\u4e3e\u529e|\u62a5\u5230|\u6392\u961f|\u70b9\u540d|\u51fa\u53d1|\u89c1|\u53d6|\u5f00|\u505a)/);
+    if (m) return m[1];
+    m = s.match(/(\u6559[\u4e00\u4e8c\u4e09\u56db\u4e94\u516d\u4e03\u516b\u4e5d\u5341\d]{1,2}[A-Za-z]?\d{2,4})/);
     if (m) return m[1];
     m = s.match(/([A-Za-z]?\d{3,4}\s*(?:\u6559\u5ba4|\u4f1a\u8bae\u5ba4|\u5ba4))/);
     if (m) return m[1];
@@ -201,6 +203,76 @@
     var m = s.match(/\u628a([^\uff0c,]{1,12}?)(\u63d0\u4ea4|\u4e0a\u4ea4|\u4ea4|\u9001|\u53d1|\u4f20|\u586b|\u4e0a\u4f20)/);
     if (!m) return s;
     return s.slice(0, m.index) + m[2] + m[1];
+  }
+
+  /* ---- 事件名词：把“开主题班会”“进行体测”这类动宾短语锚出来 ---- */
+  var EV_NOUNS = ("课程设计报告|实习基地|实训基地|毕业设计论文|实验报告|考研报名|四六级报名|主题班会|党支部会议|支部会议|课程设计|毕业设计|学术报告|报告会|交流会|座谈会|宣讲会|招聘会|双选会|运动会|志愿活动|志愿服务|中期检查|申请材料|大扫除|主题讲座|学术讲座|年级大会|开题报告|四六级|班委会|表演|论文|作业|实验|实习|实训|答辩|开题|体检|体测|军训|献血|考试|补考|缓考|测验|测试|面试|笔试|培训|排练|彩排|演出|晚会|展览|比赛|竞赛|活动|聚餐|值日|值班|清扫|选课|退课|评教|注册|报名|缴费|交费|领取|签到|参观|班会|组会|例会|会议|党课|团课|讲座|材料")
+    .split("|").sort(function (a, b) { return b.length - a.length; });
+
+  var PRE1 = "去开上听办做打讲读背写画买借还交发送填领报选考查复改检收搬洗取付缴赔消参聚召排演跑搜照录打";
+  var PRE2 = ["举行", "举办", "开展", "组织", "参加", "进行", "召开", "参与", "准备", "完成", "提交", "上交", "领取", "报名", "负责", "安排", "落实", "核对", "确认", "整理", "统计", "收集", "报考", "考取", "复习", "预习"];
+  var ATTR = ["考研", "保研", "考公", "教资", "四六级", "转专业", "辅修", "奖学金", "助学金", "评优", "评奖", "困难", "助学", "入党", "转正", "期末", "期中", "补考", "重修", "国家", "学院", "班级", "团委"];
+
+  function nounAt(s) {
+    for (var i = 0; i < EV_NOUNS.length; i++) {
+      var p = s.indexOf(EV_NOUNS[i]);
+      if (p >= 0) return { at: p, len: EV_NOUNS[i].length };
+    }
+    return null;
+  }
+
+  /* 把分句塑造成“动词+宾语”式的事件名 */
+  function shapeTitle(c) {
+    var s = (c || "").replace(LEAD, "").replace(TAIL, "");
+    s = s.replace(/^(?:准时|按时|尽快|赶紧|一定要|务必|统一|集中|一起|全部|均|都|请|记得|需要|提前)+/, "");
+    s = s.replace(/^(?:之前|以前|到|在|于|给|向)+/, "");
+    s = s.replace(/^(?:有|是|将|会|要)+/, "");
+    s = s.replace(/[：:-]+$/, "");
+    s = cleanTitle(s);
+    if (!s) return "";
+
+    var n = nounAt(s);
+    if (n) {
+      var st = n.at, end = n.at + n.len;
+      var p2 = s.slice(Math.max(0, n.at - 2), n.at);
+      var p1 = s.slice(Math.max(0, n.at - 1), n.at);
+      if (PRE2.indexOf(p2) >= 0) st -= 2;
+      else if (PRE1.indexOf(p1) >= 0) st -= 1;
+      if (st > 0) {
+        for (var a = 0; a < ATTR.length; a++) {
+          if (s.slice(Math.max(0, st - ATTR[a].length), st) === ATTR[a]) { st -= ATTR[a].length; break; }
+        }
+      }
+      var t2 = s.slice(Math.max(0, st), end);
+      if (t2.length >= 2) return t2;
+    }
+
+    var v = verbAt(s);
+    if (v) {
+      var t3 = cleanTitle(s.slice(v.at, v.at + 16));
+      if (t3.length >= 2) return t3;
+    }
+    return s.length > 16 ? s.slice(0, 16) : s;
+  }
+
+  /* 在多个分句里挑最像“一件事”的那句 */
+  function pickTitle(clauses) {
+    var best = null, bestSc = -1e9;
+    for (var i = 0; i < clauses.length; i++) {
+      var c = clauses[i];
+      if (!c || c.length < 2) continue;
+      var hasN = !!nounAt(c), hasV = !!verbAt(c);
+      if (!hasN && !hasV) continue;
+      var sc = -i * 0.8;
+      if (hasN) sc += 4;
+      if (hasV) sc += 2;
+      if (c.length >= 3 && c.length <= 14) sc += 2;
+      if (/^(?:请|各位|全体|同学|大家|所有|每个|必须|记得|尽快|务必)/.test(c)) sc -= 4;
+      if (/(?:截止|之前|以前)$/.test(c)) sc -= 1.5;
+      if (/(?:有兴趣的|符合条件的|如需|如有)/.test(c)) sc -= 4;
+      if (sc > bestSc) { bestSc = sc; best = c; }
+    }
+    return shapeTitle(best || clauses[0] || "");
   }
 
   var NOTE_HINT = /(?:\u5e26|\u643a\u5e26|\u81ea\u5907|\u51c6\u5907|\u7a7f|\u4f69\u6234|\u6750\u6599|\u8d39\u7528|\u5143|\u6821\u56ed\u5361|\u5b66\u751f\u8bc1|\u8eab\u4efd\u8bc1|\u53e3\u7f69|\u8868\u683c|\u62a5\u544a|\u8bba\u6587|\u53d1\u5230|\u90ae\u7bb1|\u63a5\u9f99|\u5206\u7ec4|\u5206\u5de5|\u4e0d\u5f97|\u7981\u6b62|\u8fdf\u5230|\u8bf7\u5047|\u4e8b\u5047|\u63d0\u524d|\u5ef6\u671f|\u7b2c[\u4e00\u4e8c\u4e09\u56db\u4e94\u516d\u4e03\u516b\u4e5d\u5341\d]{1,3}\u8282)/;
@@ -276,15 +348,7 @@
       if (week) rest = rest.replace(week[0], " ");
       var clauses = rest.split(/[\uff0c,]+/).map(function (x) { return x.trim(); }).filter(Boolean);
 
-      /* 标题取“第一个含动词的分句” */
-      var title = "";
-      for (var c = 0; c < clauses.length; c++) {
-        var v = verbAt(clauses[c]);
-        if (!v) continue;
-        var whole = cleanTitle(clauses[c]);
-        title = (whole.length <= 12 && whole.length >= v.len) ? whole : cleanTitle(clauses[c].slice(v.at));
-        break;
-      }
+      var title = pickTitle(clauses);
       if (!title) title = cleanTitle(clauses[0] || g.replace(/[\d:\-\/\u6708\u65e5\u53f7]/g, ""));
       title = title.replace(/^(?:\u5728|\u4e8e|\u5230|\u7ed9|\u628a|\u5c06|\u548c|\u4e0e|\u53ca|\u5411)+/, "");
       if (!title) title = "\u672a\u547d\u540d\u4e8b\u9879";

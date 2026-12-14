@@ -108,7 +108,7 @@ nav.tabbar svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width
         <textarea id="pasteBox" placeholder="例：@所有人 本周四下午3点半在实验楼A302开班会，请大家提前10分钟到；另外下周一前把实验报告交到学习委员处。"></textarea>
       </label>
       <div class="row2">
-        <button class="btn" id="aiBtn">AI 提取事项</button>
+        <button class="btn" id="aiBtn">智能提取事项</button>
         <button class="btn ghost" id="manualBtn">手动添加</button>
       </div>
       <p class="hint" style="margin:10px 2px 0">AI 会自动识别时间、地点、截止要求；识别完记得核对一下日期。</p>
@@ -451,7 +451,7 @@ $("#aiBtn").addEventListener("click", async () => {
     const msg = (err && (err.message || err.error && err.error.message)) || "识别失败";
     toast(/login|auth/i.test(msg) ? "需要登录才能用 AI" : "识别失败：" + msg.slice(0, 40), 3000);
   } finally {
-    btn.disabled = false; btn.textContent = "AI 提取事项";
+    btn.disabled = false; btn.textContent = "智能提取事项";
   }
 });
 $("#clearParsedBtn").addEventListener("click", () => { parsed = []; renderParsed(); $("#pasteBox").value = ""; });
