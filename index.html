@@ -1176,7 +1176,8 @@ $("#syncOffBtn").addEventListener("click", () => {
 });
 
 /* ================= 截图识别（本机 OCR，不上传） ================= */
-const OCR_BASE = "ocr/";
+/* 注意：这些路径会被 worker 里 importScripts 解析，必须用绝对地址 */
+const OCR_BASE = new URL("ocr/", location.href).href;
 let ocrLibPromise = null;
 function loadOcrLib() {
   if (window.Tesseract) return Promise.resolve();
