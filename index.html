@@ -145,7 +145,7 @@ nav.tabbar svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width
   <section id="tab-add" hidden>
     <div class="card">
       <div class="row2" style="margin-bottom:8px;align-items:center">
-        <span class="hint" style="margin:0;flex:1">截个图选进来，App 自己把字读出来（群名、谁发的、时间都会带上）</span>
+        <span class="hint" style="margin:0;flex:1">截个图选进来，App 自己把字读出来，还会认出是微信 / QQ / 课堂派 / 学习通 / 雨课堂 / 批改网等哪个应用</span>
       </div>
       <div class="row2" style="margin-bottom:10px">
         <button class="btn ghost" id="ocrBtn">📷 从图片识别</button>
@@ -165,7 +165,8 @@ nav.tabbar svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width
     </div>
     <div class="card">
       <div class="group-title" style="margin-top:0"><b>截图识别是怎么做的</b></div>
-      <p class="hint">点「从图片识别」→ 选截图（或直接拍照）→ App 在本机把文字读出来，然后自动提取事项。<b>图片不会上传</b>，识别在本机完成，不花钱、不看网络脸色。</p>
+      <p class="hint">点「从图片识别」→ 选截图（或直接拍照）→ App 在本机把文字读出来，还会顺带认出<b>这张截图来自哪个应用</b>（微信 / QQ / 课堂派 / 学习通 / 雨课堂 / 批改网 / 钉钉…），然后自动提取事项。<b>图片不会上传</b>，识别在本机完成，不花钱、不看网络脸色。</p>
+      <p class="hint" style="margin-top:6px">来源存在计划里：那条卡片下面会有个「📷 微信 · 机器人251班」的小标签，<b>点一下它</b>就展开应用、群名、谁发的、发布时间和原始消息全文；认错了就点展开里的「补充 / 修改来源」自己改。</p>
       <p class="hint" style="margin-top:6px">第一次用要下载约 2MB 的中文识别数据（存在手机上，之后离线也能用）；识别大概 3～10 秒，字太小或很糊的截图可能认错几个字，识别出来的原文会填在输入框里，可以直接改。</p>
     </div>
     <div id="parsedWrap" hidden>
@@ -416,20 +417,27 @@ function srcLine(it) {
   if (s.postedAt) bits.push(s.postedAt + " 发布");
   return bits.join(" · ");
 }
-/* 卡片上一个可点的小标签：有群名就显示群名，没有就写「来源」 */
+/* 卡片上一个可点的小标签：显示应用 + 群名，点开看全部来源和原文 */
+function appEmoji(name) {
+  const r = APP_RULES.find(x => x.app === name);
+  return r ? r.emoji : "📷";
+}
 function srcChip(it) {
   const s = it.src || {};
-  if (!(s.group || s.sender || s.postedAt || it.raw)) return "";
-  const lab = s.group ? s.group.slice(0, 12) : "来源";
+  if (!(s.app || s.group || s.sender || s.postedAt || it.raw)) return "";
+  let lab = "";
+  const g = s.group || "", a = s.app || "";
+  if (a && g && g !== a && g.indexOf(a) < 0) lab = a + " · " + g;
+  else lab = g || a || "来源";
   const open = expanded.has(it.id);
-  return '<button class="tag src" data-src="' + it.id + '">📷 ' + esc(lab) + (open ? " ▴" : "") + '</button>';
+  return '<button class="tag src" data-src="' + it.id + '">' + appEmoji(s.app) + ' ' + esc(lab.slice(0, 16)) + (open ? " ▴" : "") + '</button>';
 }
 function srcBox(it) {
   const s = it.src || {};
   const row = (k, v) => '<div class="srow"><b>' + k + '</b><span>' + (v ? esc(v) : '<i class="none">未识别，可补充</i>') + '</span></div>';
   return '<div class="srcbox">' +
     '<div class="svc">来源信息</div>' +
-    row("群 / 平台", s.group) + row("发送人", s.sender) + row("发布时间", s.postedAt) + row("收录于", s.importedAt) +
+    row("来自应用", s.app) + row("群 / 平台", s.group) + row("发送人", s.sender) + row("发布时间", s.postedAt) + row("收录于", s.importedAt) +
     (it.raw
       ? '<div class="svc" style="margin-top:9px">原始消息</div><div class="srcraw">' + esc(it.raw) + '</div>'
       : '<div class="srcraw">这条没有存原文</div>') +
@@ -462,6 +470,36 @@ function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "
 
 /* 从原文里猜「哪个群、谁发的、哪天发的」——猜不到就留空，不编造 */
 const PLAT_NAMES = ["超星学习通", "课堂派", "学习通", "雨课堂", "批改网", "智慧树", "知到", "钉钉", "腾讯会议", "企业微信"];
+/* 认出截图来自哪个 App：强特征词权重 3，弱特征词权重 1，同分看谁先出现 */
+const APP_RULES = [
+  { app: "微信", emoji: "💬", strong: ["文件传输助手", "订阅号", "朋友圈", "按住 说话", "聊天信息", "微信团队", "服务通知", "群聊的聊天记录", "拍了拍", "转账"], weak: ["微信", "撤回了一条消息", "语音通话", "群公告", "@所有人"] },
+  { app: "QQ", emoji: "🐧", strong: ["厘米秀", "QQ群", "群文件", "看点", "QQ空间", "手机QQ", "QQ邮箱", "我的QQ"], weak: ["QQ", "撤回了一条消息", "群公告", "在线", "群应用"] },
+  { app: "课堂派", emoji: "📚", strong: ["课堂派"], weak: ["考勤", "课件", "讨论区", "题库", "作业"] },
+  { app: "学习通", emoji: "📖", strong: ["学习通", "超星"], weak: ["签到", "章节", "考试", "作业"] },
+  { app: "雨课堂", emoji: "🌧", strong: ["雨课堂"], weak: ["弹幕", "随堂练习", "扫码签到", "投票"] },
+  { app: "批改网", emoji: "✍️", strong: ["批改网"], weak: ["相似度", "机器评分", "教师评语", "作文"] },
+  { app: "钉钉", emoji: "📌", strong: ["钉钉", "DING"], weak: ["考勤打卡", "工作台"] },
+  { app: "企业微信", emoji: "🏢", strong: ["企业微信", "企微"], weak: [] },
+  { app: "腾讯会议", emoji: "🎥", strong: ["腾讯会议", "会议号"], weak: ["入会", "共享屏幕"] },
+  { app: "邮件", emoji: "📧", strong: ["收件箱", "发件人", "QQ邮箱", "163邮箱"], weak: ["主题", "附件"] },
+  { app: "短信", emoji: "✉️", strong: ["iMessage"], weak: ["短信", "信息"] }
+];
+function guessApp(text) {
+  const raw = String(text || "");
+  if (!raw.trim()) return { app: "", emoji: "📷", sure: false };
+  let best = null;
+  for (const r of APP_RULES) {
+    let score = 0, first = 1e9;
+    for (const k of r.strong) { const i = raw.indexOf(k); if (i >= 0) { score += 3; if (i < first) first = i; } }
+    for (const k of r.weak) { const i = raw.indexOf(k); if (i >= 0) { score += 1; if (i < first) first = i; } }
+    if (score && (!best || score > best.score || (score === best.score && first < best.first))) best = { app: r.app, emoji: r.emoji, score, first };
+  }
+  if (best) return { app: best.app, emoji: best.emoji, sure: best.score >= 3 };
+  /* 没有 App 字样时：群里那种「名称(数字)」+ 时间戳，基本是聊天截图 */
+  if (/[\u4e00-\u9fa5A-Za-z0-9]{2,14}\s*[\(（]\s*\d{1,4}\s*[\)）]/.test(raw) || /\n\s*(\d{1,2}[:：]\d{2})\s*\n/.test(raw))
+    return { app: "聊天（微信 / QQ）", emoji: "💬", sure: false };
+  return { app: "", emoji: "📷", sure: false };
+}
 function tidyName(s) {
   return String(s || "").replace(/[【】\[\]]/g, "").replace(/[\(（]\s*\d+\s*[\)）]\s*$/, "").replace(/\s+/g, "").trim();
 }
@@ -531,6 +569,8 @@ function guessSource(text) {
     for (const ln of lines) if (standAlone.test(ln.trim())) { out.sender = ln.trim(); break; }
   }
   out.postedAt = findPosted(raw);
+  const ga = guessApp(raw);
+  out.app = ga.app; out.appEmoji = ga.emoji; out.appSure = ga.sure;
   return out;
 }
 
@@ -598,9 +638,9 @@ const SYS = () => `你是日程提取助手。从用户粘贴的群聊消息中�
 5. title 必须是"动宾短语"式概括，像"交实验报告""开班会""拍毕业照""填奖学金申请表"这样，6 到 14 个字；不要照抄原句、不要截断半句话、不要带时间地点、不要带"请/各位/记得"这类词；一句话里有多件事就拆成多条。
 6. note：补充要求（带什么材料、注意事项），没有就空。
 7. 只提取真实存在的事项，不要凭空补充；消息里的问候、表情、与日程无关的闲聊忽略。
-8. source 记录消息来源：group 是群名/课程群（如"机器人251班群"），sender 是发消息的人，postedAt 是这条消息的发布时间（原样，如"12月14日 15:02"）。原文里没有就留空字符串，绝不编造。
+8. source 记录消息来源：app 是消息来自哪个应用（微信/QQ/课堂派/学习通/雨课堂/批改网/钉钉等，看不出来就空），group 是群名/课程群（如"机器人251班群"），sender 是发消息的人，postedAt 是这条消息的发布时间（原样，如"12月14日 15:02"）。原文里没有就留空字符串，绝不编造。
 只输出 JSON，格式：
-{"events":[{"title":"","date":"YYYY-MM-DD","time":"HH:MM","location":"","note":"","isDeadline":false,"source":{"group":"","sender":"","postedAt":""}}]}
+{"events":[{"title":"","date":"YYYY-MM-DD","time":"HH:MM","location":"","note":"","isDeadline":false,"source":{"app":"","group":"","sender":"","postedAt":""}}]}
 没有可提取的事项时输出 {"events":[]}`;
 
 const MODEL_PREF = ["deepseek-v4-flash", "deepseek-v4.1-flash", "glm-5.3-flash", "hy4flash-free", "auto", "default"];
@@ -658,6 +698,7 @@ function extractJSON(s) {
     note: (e.note || "").toString().slice(0, 120),
     isDeadline: !!e.isDeadline,
     src: {
+      app: ((e.source && e.source.app) || "").toString().slice(0, 12),
       group: ((e.source && e.source.group) || "").toString().slice(0, 30),
       sender: ((e.source && e.source.sender) || "").toString().slice(0, 20),
       postedAt: ((e.source && e.source.postedAt) || "").toString().slice(0, 30)
@@ -740,6 +781,7 @@ function findDup(p) { return items.find(it => sameItem(it, p)); }
 function setSrcGuess(g) {
   const el = $("#srcGuess"); if (!el) return;
   const bits = [];
+  if (g.app) bits.push("来自 " + g.app);
   if (g.group) bits.push("群 / 平台：" + g.group);
   if (g.sender) bits.push("发送人：" + g.sender);
   if (g.postedAt) bits.push("发布时间：" + g.postedAt);
@@ -826,6 +868,7 @@ $("#saveAllBtn").addEventListener("click", () => {
     if (batch.some(x => sameItem(x, p)) || findDup(p)) { skipped++; rest.push(p); return; }
     const s = p.src || {};
     const src = {
+      app: s.app || guess.app || "",
       group: s.group || guess.group || "",
       sender: s.sender || guess.sender || "",
       postedAt: s.postedAt || guess.postedAt || "",
@@ -884,6 +927,8 @@ function openEditor(it, focusSrc) {
   const cur = it || { id: uid(), title: "", date: today(), time: "", location: "", note: "", isDeadline: false, done: false };
   const isNew = !it;
   const s0 = cur.src || {};
+  const appList = ["", "微信", "QQ", "课堂派", "学习通", "雨课堂", "批改网", "钉钉", "企业微信", "腾讯会议", "邮件", "短信", "其他"];
+  if (s0.app && appList.indexOf(s0.app) < 0) appList.push(s0.app);
   $("#sheetPanel").innerHTML = `
     <h3>${isNew ? "新增计划" : "编辑计划"}</h3>
     <label class="field"><span>事项</span><input id="f_title" value="${esc(cur.title)}" placeholder="如：班会"></label>
@@ -898,6 +943,8 @@ function openEditor(it, focusSrc) {
       <option value="1"${cur.isDeadline ? " selected" : ""}>截止事项</option></select></label>
     <details class="srcsec"${focusSrc ? " open" : ""}>
       <summary>来源信息（可空，用来以后找回原消息）</summary>
+      <label class="field"><span>来自哪个应用</span>
+        <select id="f_app">${appList.map(a => '<option value="' + a + '"' + (a === (s0.app || "") ? " selected" : "") + '>' + (a || "未识别 / 不确定") + '</option>').join("")}</select></label>
       <label class="field"><span>群 / 平台</span><input id="f_grp" value="${esc(s0.group)}" placeholder="如：机器人251班群"></label>
       <label class="field"><span>发送人</span><input id="f_snd" value="${esc(s0.sender)}" placeholder="如：张老师"></label>
       <label class="field"><span>发布时间</span><input id="f_post" value="${esc(s0.postedAt)}" placeholder="如：12月14日 15:02"></label>
@@ -916,6 +963,7 @@ function openEditor(it, focusSrc) {
       note: $("#f_note").value.trim(),
       isDeadline: $("#f_dl").value === "1",
       src: {
+        app: $("#f_app").value,
         group: $("#f_grp").value.trim().slice(0, 30),
         sender: $("#f_snd").value.trim().slice(0, 20),
         postedAt: $("#f_post").value.trim().slice(0, 30),
@@ -1416,7 +1464,9 @@ $("#ocrFile").addEventListener("change", async e => {
     if (!text) { ocrSay("这张图里没读出字，换张清楚的截图试试", true); return; }
     const box = $("#pasteBox");
     box.value = text;
-    ocrSay("已读出 " + text.replace(/\s/g, "").length + " 个字，正在提取事项…", true);
+    const ga = guessApp(text);
+    const appTxt = ga.app ? (ga.sure ? "识别为「" + ga.app + "」的截图，" : "像是「" + ga.app + "」，") : "";
+    ocrSay(appTxt + "已读出 " + text.replace(/\s/g, "").length + " 个字，正在提取事项…", true);
     $("#aiBtn").click();
   } catch (err) {
     ocrSay("识别失败：" + String((err && err.message) || err).slice(0, 80), true);
@@ -1426,7 +1476,7 @@ $("#ocrFile").addEventListener("change", async e => {
 });
 
 /* ================= 版本与更新 ================= */
-const BUILD = "2026-12-14.12";
+const BUILD = "2026-12-14.13";
 (function paintBuild() {
   const el = $("#buildLabel"), vt = $("#verText");
   if (el) el.textContent = "版本 " + BUILD;
