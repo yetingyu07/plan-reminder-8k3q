@@ -25,10 +25,21 @@ header{position:sticky;top:0;z-index:20;background:rgba(244,245,247,.92);backdro
 header .row{display:flex;align-items:baseline;justify-content:space-between}
 h1{font-size:20px;margin:0;letter-spacing:.3px}
 .build{font-size:11px;color:var(--muted);margin-top:2px;letter-spacing:.2px}
-.soon{margin:0 0 4px;padding:12px 14px;border-radius:14px;background:var(--soft);border:1px solid var(--accent);}
-.soon b{display:block;font-size:11px;letter-spacing:.4px;color:var(--accent);margin-bottom:4px}
-.soon .t{font-size:15px;font-weight:600;line-height:1.35}
-.soon .m{font-size:12px;color:var(--muted);margin-top:3px}
+.soon3{margin:0 0 14px;border-radius:16px;background:var(--card);border:1px solid var(--line);box-shadow:var(--shadow);overflow:hidden}
+.soon3 .hd{display:flex;justify-content:space-between;align-items:baseline;padding:13px 14px 9px}
+.soon3 .hd b{font-size:11px;letter-spacing:.6px;color:var(--accent)}
+.soon3 .hd span{font-size:11px;color:var(--muted)}
+.soon3 .row{display:flex;gap:11px;padding:11px 14px;border-top:1px solid var(--line);align-items:center}
+.soon3 .when{flex:0 0 66px}
+.soon3 .when b{display:block;font-size:13px;font-weight:700;letter-spacing:-.2px;line-height:1.2}
+.soon3 .when i{display:block;font-size:10px;font-style:normal;color:var(--muted);margin-top:2px}
+.soon3 .txt{flex:1;min-width:0}
+.soon3 .txt .t{font-size:15px;font-weight:600;line-height:1.32}
+.soon3 .txt .m{font-size:11.5px;color:var(--muted);margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.soon3 .row.hot{background:var(--accent-soft)}
+.soon3 .row.hot .when b{color:var(--accent)}
+.soon3 .row.hot .txt .t{font-weight:700}
+.soon3 .row.more{padding:9px 14px;font-size:11px;color:var(--muted);text-align:center}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chip{display:inline-flex;align-items:center;gap:6px;padding:7px 11px;border-radius:999px;border:1px solid var(--line);font-size:13px;color:var(--text);background:transparent;user-select:none}
 .chip input{appearance:none;-webkit-appearance:none;width:15px;height:15px;border-radius:4px;border:1.5px solid var(--line);margin:0;position:relative;flex:0 0 auto}
@@ -273,19 +284,55 @@ function minutesUntil(it) {
   const d = new Date(it.date + "T" + (it.time || "09:00") + ":00");
   return Math.round((d.getTime() - Date.now()) / 60000);
 }
+function relDay(it) {
+  const d = dayDiff(today(), it.date);
+  if (d === 0) return "今天";
+  if (d === 1) return "明天";
+  if (d === 2) return "后天";
+  return (d > 2 ? d + " 天后" : "已过期");
+}
+function countdown(m) {
+  if (m <= 0) return "进行中";
+  if (m < 60) return m + " 分钟";
+  if (m < 24 * 60) {
+    const h = Math.floor(m / 60), mm = m % 60;
+    return h + " 小时" + (mm >= 10 ? " " + mm + " 分" : "");
+  }
+  return Math.round(m / (24 * 60)) + " 天";
+}
+/* 打开页面就把未来 3 天内要发生的事顶到最上面 */
+const SOON_WINDOW_MIN = 3 * 24 * 60;
+const SOON_MAX_SHOW = 8;
 function renderSoon() {
   const bar = $("#soonBar");
   if (!bar) return;
-  const cands = items.filter(it => !it.done && dayDiff(today(), it.date) >= 0 && minutesUntil(it) >= -30 && minutesUntil(it) <= 24 * 60)
+  const cands = items
+    .filter(it => !it.done && minutesUntil(it) >= -30 && minutesUntil(it) <= SOON_WINDOW_MIN)
     .sort((a, b) => minutesUntil(a) - minutesUntil(b));
-  if (!cands.length) { bar.hidden = true; bar.innerHTML = ""; return; }
-  const it = cands[0], m = minutesUntil(it);
-  const head = m <= 0 ? "正在进行" : (m < 60 ? "不到 1 小时" : (m < 24 * 60 ? "今天/明天" : "稍后"));
-  const when = m <= 0 ? "已经开始" : (m < 60 ? m + " 分钟后" : (m < 120 ? "约 1 小时后" : Math.round(m / 60) + " 小时后"));
+  if (!cands.length) {
+    bar.hidden = true;
+    bar.innerHTML = "";
+    return;
+  }
+  const shown = cands.slice(0, SOON_MAX_SHOW);
+  const rest = cands.length - shown.length;
+  const hotM = minutesUntil(cands[0]);
+  const head = hotM <= 0 ? "正在进行" : (hotM < 60 ? "马上开始" : (hotM < 24 * 60 ? "今天内" : "接下来"));
+
+  let html = '<div class="soon3">';
+  html += '<div class="hd"><b>' + head + '</b><span>未来 3 天 ' + cands.length + ' 件</span></div>';
+  shown.forEach((it, i) => {
+    const m = minutesUntil(it);
+    html += '<div class="row' + (i === 0 ? " hot" : "") + '">' +
+      '<div class="when"><b>' + countdown(m) + '</b><i>' + relDay(it) + " " + (it.time || "全天") + '</i></div>' +
+      '<div class="txt"><div class="t">' + (it.isDeadline ? "【截止】" : "") + esc(it.title) + '</div>' +
+      '<div class="m">' + (it.location ? esc(it.location) : (it.note ? esc(it.note) : it.date)) + '</div></div>' +
+      '</div>';
+  });
+  if (rest > 0) html += '<div class="row more">还有 ' + rest + ' 件，见下方列表</div>';
+  html += '</div>';
   bar.hidden = false;
-  bar.innerHTML = '<div class="soon"><b>' + head + ' · ' + when + '</b>' +
-    '<div class="t">' + esc(it.title) + '</div>' +
-    '<div class="m">' + it.date + " " + (it.time || "全天") + (it.location ? " · " + esc(it.location) : "") + '</div></div>';
+  bar.innerHTML = html;
 }
 function renderPlan() {
   const box = $("#planList");
@@ -834,7 +881,7 @@ document.querySelectorAll("nav.tabbar button").forEach(b => {
 });
 
 /* ================= 版本与更新 ================= */
-const BUILD = "2026-12-14.6";
+const BUILD = "2026-12-14.7";
 (function paintBuild() {
   const el = $("#buildLabel"), vt = $("#verText");
   if (el) el.textContent = "版本 " + BUILD;
