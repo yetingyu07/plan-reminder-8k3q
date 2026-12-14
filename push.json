@@ -1,5 +1,5 @@
 {
-  "updatedAt": 1797242338709,
+  "updatedAt": 1797242428081,
   "subs": [
     {
       "endpoint": "https://web.push.apple.com/QNnP0_OJh2D278Le9_o7wpmKGrFWH0ZwaS1V3Ys4zfBOCPT4arV5AzK7VZePopsPp6TTKQk-ovaYnaOSRGMeBzyZrfuonOgUMO32GsSlb7QxRQ6H7bZeFMa_W4e0OpIF2uQETFoVQ-KOeYh4EAZOmTaMVwBn2GBwoCygQIoJTOw",
@@ -147,6 +147,18 @@
       "id": "mxn3ofram1m47",
       "title": "提交第十六单元作业题",
       "date": "2026-12-21",
+      "time": "23:30",
+      "location": "",
+      "isDeadline": true,
+      "reminders": [
+        1440,
+        120
+      ]
+    },
+    {
+      "id": "mxn3qeh2you2w",
+      "title": "完成第十单元自测题",
+      "date": "2026-12-30",
       "time": "23:30",
       "location": "",
       "isDeadline": true,
