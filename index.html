@@ -132,6 +132,23 @@ nav.tabbar svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width
     </div>
 
     <div class="card">
+      <div class="group-title" style="margin-top:0"><b>AI 增强（DeepSeek，可选）</b></div>
+      <p class="hint">填入你自己的 DeepSeek API Key 后，提取改由大模型完成，更能听懂口语化说法。Key 只保存在这台手机的浏览器里，不经任何中转服务器。</p>
+      <label class="field" style="margin-top:10px"><span>API Key</span>
+        <input id="dsKey" type="password" placeholder="sk-..." autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+      <label class="field"><span>模型</span>
+        <select id="dsModel">
+          <option value="deepseek-chat">deepseek-chat（响应快，日常够用）</option>
+          <option value="deepseek-reasoner">deepseek-reasoner（理解更强，稍慢）</option>
+        </select></label>
+      <div class="row2" style="margin-top:10px">
+        <button class="btn" id="dsSave">保存</button>
+        <button class="btn ghost" id="dsTest">测试连接</button>
+      </div>
+      <p class="hint" id="dsState" style="margin-top:8px"></p>
+    </div>
+
+    <div class="card">
       <div class="group-title" style="margin-top:0"><b>网页推送（可选）</b></div>
       <p class="hint">开启后，即使不开日历，手机也会在事件前 1 天 / 前 1 小时收到通知。需要先把本页“添加到主屏幕”。</p>
       <button class="btn ghost" id="pushBtn" style="margin-top:10px" disabled>推送服务未启用（下一步开放）</button>
@@ -271,6 +288,57 @@ function cardHTML(it) {
 function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
 
 /* ================= AI 提取 ================= */
+/* ================= DeepSeek（可选 AI 通道） ================= */
+const CFG_KEY = "plan_cfg_v1";
+let cfg = { dsKey: "", dsModel: "deepseek-chat" };
+try { Object.assign(cfg, JSON.parse(localStorage.getItem(CFG_KEY) || "{}")); } catch (e) {}
+function saveCfg() { try { localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); } catch (e) {} }
+function dsOn() { return !!(cfg.dsKey && cfg.dsKey.trim()); }
+
+const DS_URL = "https://api.deepseek.com/chat/completions";
+async function dsParse(text) {
+  const res = await fetch(DS_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Authorization": "Bearer " + cfg.dsKey.trim() },
+    body: JSON.stringify({
+      model: cfg.dsModel || "deepseek-chat",
+      messages: [
+        { role: "system", content: SYS() },
+        { role: "user", content: "消息内容：\n" + text.slice(0, 6000) }
+      ],
+      temperature: 0.1,
+      response_format: { type: "json_object" },
+      stream: false
+    })
+  });
+  if (!res.ok) {
+    let detail = "";
+    try { const j = await res.json(); detail = (j.error && j.error.message) || JSON.stringify(j); }
+    catch (e) { detail = await res.text().catch(() => ""); }
+    if (res.status === 401) throw new Error("API Key 无效或已失效（401）");
+    if (res.status === 402) throw new Error("DeepSeek 账户余额不足（402）");
+    if (res.status === 429) throw new Error("请求太频繁，稍后再试（429）");
+    throw new Error("DeepSeek " + res.status + "：" + String(detail).slice(0, 100));
+  }
+  const j = await res.json();
+  const ans = (j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || "";
+  return extractJSON(ans);
+}
+
+function paintDs() {
+  const st = $("#dsState"); if (!st) return;
+  $("#dsKey").value = cfg.dsKey || "";
+  $("#dsModel").value = cfg.dsModel || "deepseek-chat";
+  if (dsOn()) {
+    st.textContent = "已启用 " + cfg.dsModel + "：提取优先走 DeepSeek，失败会自动回落本地引擎。";
+    st.style.color = "var(--ok)";
+  } else {
+    st.textContent = "未配置：当前使用本地解析引擎（离线可用、不耗额度）。";
+    st.style.color = "var(--muted)";
+  }
+}
+
+/* ================= AI 提取 ================= */
 const SYS = () => `你是日程提取助手。从用户粘贴的群聊消息中提取所有需要执行、参加或注意的事项。
 今天是 ${today()}（${WD[new Date().getDay()]}）。规则：
 1. 相对时间必须换算成具体日期：今天/明天/后天/大后天、周X/本周X/下X、X月X日、月底/下月初等。
@@ -297,6 +365,7 @@ async function pickModel() {
   return m.id;
 }
 async function aiParse(text) {
+  if (dsOn()) return await dsParse(text);
   if (!cloud) throw new Error("云服务未就绪，请检查网络后刷新");
   const model = await pickModel();
   let answer = "", reasoning = "";
@@ -434,11 +503,12 @@ $("#aiBtn").addEventListener("click", async () => {
   const btn = $("#aiBtn");
   btn.disabled = true; btn.innerHTML = '<span class="spin"></span>识别中…';
   try {
-    let list, engine = "ai";
+    let list, engine = "ai", why = "";
     try { list = await aiParse(text); }
     catch (err) {
       console.warn(err);
       engine = "local";
+      why = (err && (err.message || err)) || "";
       list = parsePlan(text).map(e => ({ ...e, id: uid() }));
       if (!list.length) throw err;
     }
@@ -446,10 +516,11 @@ $("#aiBtn").addEventListener("click", async () => {
     if (!parsed.length) { toast("没识别出事项，试试把时间和地点写清楚"); return; }
     renderParsed();
     window.scrollTo({ top: 0, behavior: "smooth" });
-    toast("识别到 " + parsed.length + " 项" + (engine === "local" ? "（本地引擎）" : "") + "，核对后加入计划");
+    const tag = engine === "ai" ? "" : (dsOn() ? "（DeepSeek 未成功，已用本地引擎：" + String(why).slice(0, 20) + "）" : "（本地引擎）");
+    toast("识别到 " + parsed.length + " 项" + tag + "，核对后加入计划", 3000);
   } catch (err) {
     const msg = (err && (err.message || err.error && err.error.message)) || "识别失败";
-    toast(/login|auth/i.test(msg) ? "需要登录才能用 AI" : "识别失败：" + msg.slice(0, 40), 3000);
+    toast("识别失败：" + msg.slice(0, 70), 3200);
   } finally {
     btn.disabled = false; btn.textContent = "智能提取事项";
   }
@@ -595,6 +666,35 @@ $("#restoreFile").addEventListener("change", e => {
   r.readAsText(f);
 });
 
+/* ================= DeepSeek 设置 ================= */
+$("#dsSave").addEventListener("click", () => {
+  cfg.dsKey = $("#dsKey").value.trim();
+  cfg.dsModel = $("#dsModel").value;
+  saveCfg(); paintDs();
+  toast(dsOn() ? "已保存，提取将走 DeepSeek" : "已清除 Key，改回本地引擎");
+});
+$("#dsTest").addEventListener("click", async () => {
+  const key = $("#dsKey").value.trim();
+  if (!key) return toast("先填入 API Key");
+  const btn = $("#dsTest"); btn.disabled = true; btn.textContent = "测试中…";
+  try {
+    const r = await fetch(DS_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Authorization": "Bearer " + key },
+      body: JSON.stringify({ model: $("#dsModel").value, messages: [{ role: "user", content: "只回复两个字：正常" }], max_tokens: 16, stream: false })
+    });
+    if (!r.ok) {
+      let d = ""; try { const j = await r.json(); d = (j.error && j.error.message) || ""; } catch (e) {}
+      throw new Error(r.status + " " + d);
+    }
+    const j = await r.json();
+    const txt = ((j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || "").trim();
+    toast("连接正常，模型回复：" + (txt || "（空）"));
+  } catch (e) {
+    toast("连接失败：" + String(e.message || e).slice(0, 70), 3600);
+  } finally { btn.disabled = false; btn.textContent = "测试连接"; }
+});
+
 /* ================= 标签切换 ================= */
 function switchTab(name) {
   document.querySelectorAll("nav.tabbar button").forEach(b => b.classList.toggle("on", b.dataset.tab === name));
@@ -610,6 +710,7 @@ load();
 const now = new Date();
 $("#todayLabel").textContent = (now.getMonth() + 1) + "月" + now.getDate() + "日 " + WD[now.getDay()];
 renderPlan();
+paintDs();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 </script>
 </body>
