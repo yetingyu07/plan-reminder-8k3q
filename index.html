@@ -212,6 +212,19 @@ nav.tabbar svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width
 .picker .prow .pm{font-size:11.5px;color:var(--muted);margin-top:3px;word-break:break-all}
 .picker .prow .pdn{font-size:11px;color:#fff;background:#9aa4b0;border-radius:5px;padding:1px 5px;margin-left:5px;font-weight:400}
 .histline{font-size:11.5px;color:var(--muted);margin-top:4px;line-height:1.5}
+/* ===== 一起编辑 / 房间 / 安装提示 ===== */
+.instip{margin:2px 2px 10px;padding:10px 34px 10px 12px;border-radius:12px;background:#eaf3fd;border:1px solid #c9dff5;color:#1f5b8f;font-size:12.5px;line-height:1.6;position:relative}
+.instip[hidden]{display:none}
+.instip button{position:absolute;right:6px;top:6px;width:24px;height:24px;border:0;background:transparent;color:#5a7fa3;font-size:14px;line-height:1}
+.roomcode{display:flex;align-items:center;gap:8px;margin:10px 0 2px;background:#f2f6fb;border:1px solid #d6e3f2;border-radius:12px;padding:9px 11px}
+.roomcode span{font-size:12px;color:var(--muted)}
+.roomcode b{flex:1;font-size:20px;letter-spacing:3px;font-weight:700;color:#1f5b8f;font-variant-numeric:tabular-nums}
+.roomcode .btn{width:auto;padding:7px 12px;font-size:12.5px;border-radius:9px;margin:0}
+.members{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.members .mem{font-size:12px;padding:4px 9px;border-radius:999px;background:#f3f4f6;color:var(--muted);border:1px solid var(--line)}
+.members .mem.on{background:#eefaf1;color:#177a3c;border-color:#cbe8d3}
+.tag.who{background:#f3eefe;color:#6b46c1}
+#installBox .btn{margin-top:4px}
 </style>
 </head>
 <body>
@@ -223,6 +236,7 @@ nav.tabbar svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width
 
 <main>
   <section id="tab-plan">
+    <div id="installTip" class="instip" hidden></div>
     <div id="soonBar" hidden></div>
     <div class="plbar" id="plBar" hidden><button id="selModeBtn">选择 / 批量删除</button></div>
     <div id="planList"></div>
@@ -294,6 +308,7 @@ nav.tabbar svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width
         <label class="chip"><input type="checkbox" data-rm="m10"> 提前 10 分钟</label>
         <label class="chip"><input type="checkbox" data-rm="m0"> 准点</label>
       </div>
+      <p class="hint" style="margin-top:8px">加入房间后，这几个提醒点是<b>全房间统一</b>的：谁改了它就会同步给所有人，云端到点一起推送。</p>
       <button class="btn" id="icsBtn" style="margin-top:12px">导出到系统日历（.ics）</button>
       <button class="btn ghost" id="icsTest" style="margin-top:8px">发一条 3 分钟后的测试提醒</button>
       <p class="hint" id="icsHint" style="margin-top:8px">点开下载的文件 → 选择“添加到日历”即可。改了提醒点要重新导出一次。</p>
@@ -316,27 +331,43 @@ nav.tabbar svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width
       <p class="hint" id="dsState" style="margin-top:8px"></p>
     </div>
 
+    <div class="card" id="roomCard">
+      <div class="group-title" style="margin-top:0"><b>一起编辑（宿舍 / 小组共享）</b><span id="roomMode"></span></div>
+      <p class="hint">建一个「房间」，把 6 位房间号发给舍友；大家在自己手机上输入同一个房间号，计划列表就会<b>实时同步</b>：谁都能添加、修改、标完成、删除，所有人的手机看到的是同一份。不用注册账号，安卓和苹果都行。</p>
+      <div id="roomNoRoom">
+        <label class="field" style="margin-top:10px"><span>你的昵称（舍友能看出是谁加的）</span>
+          <input id="roomName" maxlength="10" placeholder="例：老三" autocomplete="off"></label>
+        <button class="btn" id="roomCreate">创建房间，生成房间号</button>
+        <label class="field" style="margin-top:12px"><span>或者输入舍友给的房间号加入</span>
+          <input id="roomJoinCode" maxlength="10" placeholder="例：8K2QMF" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+        <button class="btn ghost" id="roomJoin">加入房间</button>
+      </div>
+      <div id="roomIn" hidden>
+        <div class="roomcode"><span>房间号</span><b id="roomCodeText">—</b><button class="btn" id="roomCopy">复制</button></div>
+        <p class="hint" id="roomStat" style="margin-top:8px"></p>
+        <div id="roomMembers" class="members"></div>
+        <label class="field" style="margin-top:10px"><span>你的昵称</span>
+          <input id="roomName2" maxlength="10" placeholder="例：老三" autocomplete="off"></label>
+        <div class="row2">
+          <button class="btn ghost" id="roomRename">保存昵称</button>
+          <button class="btn danger" id="roomLeave">退出房间</button>
+        </div>
+      </div>
+      <p class="hint" id="roomHint" style="margin-top:8px"></p>
+    </div>
+
     <div class="card">
-      <div class="group-title" style="margin-top:0"><b>到点推送（不用再导入日历）</b></div>
-      <p class="hint">开启后，计划一加进列表就会自动同步到云端定时器，到点直接弹通知到手机，不用每次导出 .ics。前提：iOS 16.4 以上，并且是用「添加到主屏幕」后的图标打开的。</p>
+      <div class="group-title" style="margin-top:0"><b>到点推送（全房间一起收到）</b></div>
+      <p class="hint">开启后，房间里的计划到点会自动弹通知到<b>每个开了推送的手机</b>，不用再导出日历。前提：苹果要 iOS 16.4 以上并从「添加到主屏幕」的图标打开；安卓用 Chrome / Edge 打开即可（也建议先装到桌面）。</p>
       <p class="hint" id="pushState" style="margin-top:10px">检查中…</p>
       <button class="btn" id="pushBtn" style="margin-top:10px">开启到点推送</button>
-      <button class="btn ghost" id="pushTest" style="margin-top:8px">发一条测试推送（需先开启）</button>
-
-      <div style="border-top:1px dashed var(--line);margin:16px 0 12px"></div>
-      <p class="hint">同步需要一枚只对这个仓库有写权限的 token，只填一次，存在本机。免费，不会额外耗流量或电量（每次保存只上传几 KB）。</p>
-      <label class="field" style="margin-top:8px"><span>GitHub Token</span>
-        <input id="ghToken" type="password" placeholder="github_pat_ 或 ghp_ 开头" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-      <div class="row2" style="margin-top:10px">
-        <button class="btn" id="syncBtn">保存并立即同步</button>
-        <button class="btn ghost" id="syncOffBtn">关闭自动同步</button>
-      </div>
-      <p class="hint" id="syncState" style="margin-top:8px"></p>
+      <button class="btn ghost" id="pushTest" style="margin-top:8px">发一条测试推送</button>
+      <p class="hint" id="pushHint" style="margin-top:8px">点「测试」会先在本机立刻弹一条；如果连着房间，服务器会在 5 分钟内再给房间里所有开了推送的手机推一条。</p>
     </div>
 
     <div class="card">
       <div class="group-title" style="margin-top:0"><b>数据</b></div>
-      <p class="hint">计划保存在这台手机的浏览器里。换手机或清理浏览器前，先备份一份。</p>
+      <p class="hint">计划保存在这台手机上，加入房间后会实时同步给舍友。换手机或清理浏览器前，先备份一份。</p>
       <div class="row2" style="margin-top:10px">
         <button class="btn ghost" id="backupBtn">备份到文件</button>
         <button class="btn ghost" id="restoreBtn">从文件恢复</button>
@@ -351,9 +382,10 @@ nav.tabbar svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width
       <p class="hint" id="updHint" style="margin-top:8px">更新不会删除你的计划数据。</p>
     </div>
 
-    <div class="card">
-      <div class="group-title" style="margin-top:0"><b>添加到主屏幕</b></div>
-      <p class="hint">iPhone 用 Safari 打开本页 → 点底部“分享” → “添加到主屏幕”。之后从桌面图标进入，和 App 一样全屏使用。</p>
+    <div class="card" id="installCard">
+      <div class="group-title" style="margin-top:0"><b>安装到手机桌面（安卓版 / 苹果版）</b><span id="platTag"></span></div>
+      <div id="installBox"></div>
+      <p class="hint" style="margin-top:8px">两个系统用的是同一套程序，装好后都是桌面图标、全屏运行，功能完全一样，而且共用同一个房间数据。</p>
     </div>
   </section>
 </main>
@@ -377,6 +409,7 @@ nav.tabbar svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width
 <div class="toast" id="toast"></div>
 
 <script src="parser.js"></script>
+<script src="lib/mqtt.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-cloud-sdk@dev/lib/index.global.js"></script>
 <script>
 /* ================= 云服务配置 ================= */
@@ -385,6 +418,7 @@ const PUBLIC_CONFIG = {
   publishableKey: "wbpk_Vc88S5ERMATNNHo2WaxRRq_onT2fd2w4WF03DgMDfd8LmLJCTHwycXd",
   oauthRelayBaseUrl: "https://www.workbuddy.cn/v2/as/genie-baas/oauth"
 };
+const BUILD = "2026-12-14.32";
 let cloud = null;
 try {
   cloud = WorkBuddyCloud.createWorkBuddyCloud({
@@ -419,11 +453,46 @@ function toast(msg, ms = 2000) {
 /* ================= 数据 ================= */
 const KEY = "plan.v1";
 let items = [];
+let _snap = {}, _known = {};       /* 本机改动侦测：id → 内容签名；用来知道 save() 时哪几条变了要同步给房间 */
+function itemSig(it) {
+  const c = Object.assign({}, it);
+  delete c.syncAt; delete c.syncBy;     /* 同步字段本身不算内容变化，否则会来回触发 */
+  return JSON.stringify(c);
+}
 function load() {
   try { const raw = localStorage.getItem(KEY); items = raw ? JSON.parse(raw) : []; } catch { items = []; }
   if (!Array.isArray(items)) items = [];
+  _snap = {}; _known = {};
+  items.forEach(it => { if (it && it.id) { _snap[it.id] = itemSig(it); _known[it.id] = 1; } });
 }
-function save() { localStorage.setItem(KEY, JSON.stringify(items)); queueSync(); }
+/* save(opts)：保存到本机；并把「哪些条新增/改了 / 哪些被删了」发到房间（实时同步给舍友）。
+   opts.remote = true 时只落盘、不回传（应用舍友的改动时用，避免自己又推回去） */
+function save(opts) {
+  opts = opts || {};
+  const now = Date.now();
+  const changed = [], gone = [], seen = {};
+  items.forEach(it => {
+    if (!it || !it.id) return;
+    seen[it.id] = 1;
+    const sig = itemSig(it);
+    if (_snap[it.id] !== sig || !_known[it.id]) {
+      if (!opts.remote) { it.syncAt = now; it.syncBy = meName(); }
+      _snap[it.id] = itemSig(it);
+      if (!opts.remote) changed.push(it);
+    }
+  });
+  Object.keys(_known).forEach(id => {
+    if (seen[id]) return;
+    delete _known[id]; delete _snap[id];
+    if (!opts.remote) { tombs[id] = Math.max(Number(tombs[id]) || 0, now); gone.push(id); }
+  });
+  Object.keys(seen).forEach(id => { _known[id] = 1; });
+  try { localStorage.setItem(KEY, JSON.stringify(items)); } catch (e) {}
+  if (gone.length) saveTombs();
+  if (!opts.remote && (changed.length || gone.length)) {
+    try { roomPublishChanges(changed, gone); } catch (e) { console.warn("room publish failed", e); }
+  }
+}
 /* 一次性修正老数据的来源：以前多图导入会把 QQ 记成微信、把慕课的 App 记丢（只剩课程名）。
    只改「应用为空 / 微信↔QQ 互串 / 本机确定认成别的」这几种明显错的，手动改过来源的不动 */
 function repairSources() {
@@ -690,6 +759,7 @@ function cardHTML(it) {
   if (it.date !== today()) tags.push('<span class="tag">' + dLabel(it.date) + '</span>');
   if (past) tags.push('<span class="tag past">已过期</span>');
   if (it.updatedAt && Date.now() - it.updatedAt < 3 * 864e5) tags.push('<span class="tag" style="background:#e6f0fb;color:#2f6ea8">已更新</span>');
+  if (it.syncBy && inRoom() && it.syncBy !== meName()) tags.push('<span class="tag who">👤 ' + esc(it.syncBy) + '</span>');
   const chip = srcChip(it);
   if (chip) tags.push(chip);
   const open = expanded.has(it.id) && !selectMode;
@@ -968,12 +1038,21 @@ function guessSource(text) {
 /* ================= AI 提取 ================= */
 /* ================= DeepSeek（可选 AI 通道） ================= */
 const CFG_KEY = "plan_cfg_v1";
-let cfg = { dsKey: "", dsModel: "deepseek-chat", ghToken: "", pushOn: false, lastSync: 0, sub: null, remind: { d1: true, h2: false, h1: true, m30: false, m10: true, m0: false } };
+let cfg = { dsKey: "", dsModel: "deepseek-chat", pushOn: false, sub: null, room: null, remind: { d1: true, h2: false, h1: true, m30: false, m10: true, m0: false } };
 try { Object.assign(cfg, JSON.parse(localStorage.getItem(CFG_KEY) || "{}")); } catch (e) {}
 /* 老版本没存 remind 或字段不全时，补齐一次；之后以用户勾选为准 */
 cfg.remind = Object.assign({}, { d1: true, h2: false, h1: true, m30: false, m10: true, m0: false },
   (cfg.remind && typeof cfg.remind === "object") ? cfg.remind : {});
 function saveCfg() { try { localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); } catch (e) {} }
+/* 房间（一起编辑）配置：老用户没有就补上。没加入房间时用「个人码」（等同单人模式，只有自己） */
+(function initRoomCfg() {
+  const r = (cfg.room && typeof cfg.room === "object") ? cfg.room : {};
+  if (!r.deviceId) r.deviceId = "d" + Math.random().toString(36).slice(2, 10);
+  if (!r.memberName) r.memberName = "";
+  if (!r.personal) r.personal = "p" + Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 8);
+  if (!r.code) r.code = r.personal;
+  cfg.room = r; saveCfg();
+})();
 function dsOn() { return !!(cfg.dsKey && cfg.dsKey.trim()); }
 
 const DS_URL = "https://api.deepseek.com/chat/completions";
@@ -2142,6 +2221,8 @@ document.querySelectorAll("[data-rm]").forEach(cb => {
   cb.addEventListener("change", () => {
     cfg.remind[cb.dataset.rm] = cb.checked;
     saveCfg(); paintRemind();
+    /* 房间里的提醒点是全房间统一的：改了它，舍友那边也跟着变（服务器按这个给所有人推） */
+    if (inRoom()) { publishConf(); toast("提醒点已同步给房间里的所有人", 2000); }
   });
 });
 
@@ -2310,12 +2391,10 @@ document.querySelectorAll("nav.tabbar button").forEach(b => {
   b.addEventListener("click", () => switchTab(b.dataset.tab));
 });
 
-/* ================= 到点推送（Web Push + GitHub 定时器） ================= */
-const VAPID_PUB = "BBIyQHVOoobFj3Z-ONLbDf8B9lj5JwjRz4dMSzfo_OCmcgmODFHqcfiGTDUZqFDAtJUEwWMwtvolBZ1HquK9TzQ";
-const GH_REPO = "yetingyu07/plan-reminder-8k3q";
-const GH_BRANCH = "main";
-const GH_API = "https://api.github.com/repos/" + GH_REPO;
-
+/* ================= 设备 / 平台判断 ================= */
+function isIOS() { return /iPhone|iPad|iPod/.test(navigator.userAgent || "") || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1); }
+function isAndroid() { return /Android/i.test(navigator.userAgent || ""); }
+function platName() { return isIOS() ? "苹果" : isAndroid() ? "安卓" : "电脑"; }
 function standalone() {
   return (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
 }
@@ -2330,12 +2409,275 @@ function b64ToBytes(s) {
   for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
   return out;
 }
-function b64utf8(str) {
-  const bytes = new TextEncoder().encode(str);
-  let s = "";
-  bytes.forEach(b => { s += String.fromCharCode(b); });
-  return btoa(s);
+const VAPID_PUB = "BBIyQHVOoobFj3Z-ONLbDf8B9lj5JwjRz4dMSzfo_OCmcgmODFHqcfiGTDUZqFDAtJUEwWMwtvolBZ1HquK9TzQ";
+
+/* ================= 一起编辑：房间实时同步（MQTT 保留消息，免账号） =================
+   主题结构（都带 retained，新设备一连上就拿到全部现状）：
+     planroom/<房间号>/item/<id>     一条计划（整条 JSON；删除 = {__tomb:true} 墓碑）
+     planroom/<房间号>/conf          房间的提醒点设置 {reminders:[分钟…], at, by}
+     planroom/<房间号>/member/<设备> 谁在房间里 {id,name,plat,seenAt}
+     planroom/<房间号>/sub/<设备>    这台手机的推送订阅 {name, sub}（定时器从这里取，给全房间推）
+     planroom/<房间号>/cmd/test      测试推送请求（服务器处理完会清掉）
+   冲突规则：同一条计划按 syncAt（改动的毫秒时间）后改的赢；删除会留墓碑，旧设备重连也复活不了。 */
+const MQ_WS = "wss://broker.emqx.io:8084/mqtt";
+const ROOM_PFX = "planroom/";
+const TOMB_KEY = "plan_tombs_v1";
+var tombs = {};
+try { tombs = JSON.parse(localStorage.getItem(TOMB_KEY) || "{}") || {}; } catch (e) { tombs = {}; }
+function saveTombs() {
+  const cut = Date.now() - 30 * 864e5;
+  Object.keys(tombs).forEach(k => { if (!(Number(tombs[k]) > cut)) delete tombs[k]; });
+  try { localStorage.setItem(TOMB_KEY, JSON.stringify(tombs)); } catch (e) {}
 }
+const CODE_CH = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+function newRoomCode() { let s = ""; for (let i = 0; i < 6; i++) s += CODE_CH[Math.floor(Math.random() * CODE_CH.length)]; return s; }
+function normCode(c) { return String(c || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 16); }
+function inRoom() { return !!(cfg.room && cfg.room.code && cfg.room.code !== cfg.room.personal); }
+function meName() { return (cfg.room && cfg.room.memberName) || "我"; }
+function roomBase() { return ROOM_PFX + cfg.room.code + "/"; }
+
+let mq = null, mqReady = false, _reseed = false, _wantConf = false, _quietUntil = 0;
+const roomState = { members: {}, confAt: 0, lastSync: 0, err: "" };
+function nowClock() { const d = new Date(); return pad(d.getHours()) + ":" + pad(d.getMinutes()); }
+
+function mqPub(topic, payload) {
+  if (!mq || !mqReady) return false;
+  try { mq.publish(topic, payload == null ? "" : String(payload), { qos: 0, retain: true }); return true; }
+  catch (e) { return false; }
+}
+/* 本机有改动：把变了的条目 / 删掉的墓碑发出去（保留消息，谁连上都能拿到） */
+function roomPublishChanges(list, gone) {
+  if (!mqReady) { _reseed = true; return; }   /* 断网时先记着，连上后整份重发 */
+  const dev = cfg.room.deviceId;
+  (list || []).forEach(it => mqPub(roomBase() + "item/" + it.id, JSON.stringify(Object.assign({}, it, { _dev: dev }))));
+  (gone || []).forEach(id => mqPub(roomBase() + "item/" + id, JSON.stringify({ __tomb: true, id: id, syncAt: tombs[id] || Date.now(), syncBy: meName(), _dev: dev })));
+  roomState.lastSync = Date.now(); paintRoom();
+}
+/* 连上（或断网恢复）后：把本机的计划 + 删除墓碑整份重发一遍。
+   平时是幂等的（syncAt 一样，舍友端不会变）；如果服务器保留消息被清过，这一步还能把数据补回去 */
+function roomReseed() {
+  if (!mqReady) return;
+  const dev = cfg.room.deviceId;
+  items.forEach(it => { if (it && it.id) mqPub(roomBase() + "item/" + it.id, JSON.stringify(Object.assign({}, it, { _dev: dev }))); });
+  Object.keys(tombs).forEach(id => mqPub(roomBase() + "item/" + id, JSON.stringify({ __tomb: true, id: id, syncAt: tombs[id], syncBy: "", _dev: dev })));
+  roomState.lastSync = Date.now(); paintRoom();
+}
+function publishMember() {
+  if (!mqReady) return;
+  mqPub(roomBase() + "member/" + cfg.room.deviceId, JSON.stringify({ id: cfg.room.deviceId, name: meName(), plat: platName(), seenAt: Date.now() }));
+}
+function publishSub() {
+  if (!mqReady || !cfg.pushOn || !cfg.sub) return false;
+  return mqPub(roomBase() + "sub/" + cfg.room.deviceId, JSON.stringify({ name: meName(), sub: cfg.sub, at: Date.now() }));
+}
+function publishConf() {
+  if (!mqReady) { _wantConf = true; return false; }
+  const at = Date.now();
+  roomState.confAt = at;
+  return mqPub(roomBase() + "conf", JSON.stringify({ reminders: remindMinutes(), at: at, by: meName() }));
+}
+function applyConf(text) {
+  let c = null; try { c = JSON.parse(text); } catch (e) { return; }
+  if (!c || !Array.isArray(c.reminders)) return;
+  const at = Number(c.at) || 0;
+  if (at <= roomState.confAt) return;
+  roomState.confAt = at;
+  const set = {};
+  REMINDS.forEach(r => { set[r.key] = c.reminders.indexOf(r.min) >= 0; });
+  cfg.remind = set; saveCfg(); paintRemind();
+  if (Date.now() > _quietUntil && c.by && c.by !== meName()) toast("⏰ " + c.by + " 把提醒点改成了：" + REMINDS.filter(r => rmOn(r.key)).map(r => r.label).join("、"), 3000);
+}
+function applyRemoteItem(text) {
+  let p = null; try { p = JSON.parse(text); } catch (e) { return; }
+  if (!p) return;
+  if (p.__tomb) {
+    const id = p.id, t = Number(p.syncAt) || 0;
+    if (!id) return;
+    if (t > (Number(tombs[id]) || 0)) { tombs[id] = t; saveTombs(); }
+    const i = items.findIndex(x => x.id === id);
+    if (i >= 0) {
+      const curAt = Number(items[i].syncAt) || Number(items[i].updatedAt) || Number(items[i].createdAt) || 0;
+      if (curAt < t) {
+        const old = items[i];
+        items.splice(i, 1); save({ remote: true });
+        renderPlan();
+        if (p._dev !== cfg.room.deviceId && Date.now() > _quietUntil) toast("🗑️ " + (p.syncBy || "舍友") + " 删掉了「" + (old.title || "一条计划") + "」", 2800);
+      } else if (p._dev !== cfg.room.deviceId) {
+        /* 本机这条更新：别人删的是旧版，把本机的新版再发一次（修好服务器上的保留消息） */
+        mqPub(roomBase() + "item/" + id, JSON.stringify(Object.assign({}, items[i], { _dev: cfg.room.deviceId })));
+      }
+    }
+    return;
+  }
+  if (!p.id || !p.title) return;
+  const remoteAt = Number(p.syncAt) || Number(p.updatedAt) || Number(p.createdAt) || 0;
+  const dev = p._dev || ""; delete p._dev;
+  /* 已经删掉的条目：旧设备重连又发上来，不能复活，顺手把墓碑补回服务器 */
+  if ((Number(tombs[p.id]) || 0) >= remoteAt && remoteAt > 0) {
+    if (dev !== cfg.room.deviceId) mqPub(roomBase() + "item/" + p.id, JSON.stringify({ __tomb: true, id: p.id, syncAt: tombs[p.id], syncBy: "", _dev: cfg.room.deviceId }));
+    return;
+  }
+  const i = items.findIndex(x => x.id === p.id);
+  const quiet = Date.now() <= _quietUntil;
+  if (i < 0) {
+    items.push(p); save({ remote: true }); renderPlan();
+    if (dev !== cfg.room.deviceId && !quiet) toast("✨ " + (p.syncBy || "舍友") + " 加了新计划「" + p.title + "」", 2800);
+    return;
+  }
+  const cur = items[i];
+  const curAt = Number(cur.syncAt) || Number(cur.updatedAt) || Number(cur.createdAt) || 0;
+  if (remoteAt > curAt) {
+    const wasDone = !!cur.done, wasTitle = cur.title;
+    items[i] = p; save({ remote: true }); renderPlan();
+    if (dev !== cfg.room.deviceId && !quiet) {
+      if (wasDone !== !!p.done) toast((p.done ? "✅ " : "↩️ ") + (p.syncBy || "舍友") + (p.done ? " 把「" : " 把「") + p.title + (p.done ? "」标成了已完成" : "」改回未完成"), 2800);
+      else toast("✏️ " + (p.syncBy || "舍友") + " 改了「" + (wasTitle || p.title) + "」", 2800);
+    }
+  }
+}
+function applyRemoteMsg(topic, text) {
+  const base = roomBase();
+  if (!topic || topic.indexOf(base) !== 0) return;
+  const rest = topic.slice(base.length);
+  if (!text) {      /* 保留消息被清掉：成员退出房间 / 取消订阅 */
+    if (rest.indexOf("member/") === 0) { delete roomState.members[rest.slice(7)]; paintRoom(); }
+    return;
+  }
+  if (rest === "conf") { applyConf(text); return; }
+  if (rest.indexOf("member/") === 0) {
+    let m = null; try { m = JSON.parse(text); } catch (e) { return; }
+    if (m && m.id) { roomState.members[m.id] = m; paintRoom(); }
+    return;
+  }
+  if (rest.indexOf("item/") === 0) { applyRemoteItem(text); return; }
+}
+function roomDisconnect() {
+  const was = mqReady;
+  mqReady = false;
+  if (mq) { try { mq.end(was ? false : true); } catch (e) {} mq = null; }
+}
+function roomConnect() {
+  roomDisconnect();
+  roomState.members = {}; roomState.confAt = 0; roomState.err = "";
+  if (!cfg.room || !cfg.room.code) { paintRoom(); return; }
+  if (typeof mqtt === "undefined") { roomState.err = "同步组件没加载出来，检查网络后在设置里点「检查更新」"; paintRoom(); return; }
+  const cid = "pr_" + cfg.room.deviceId + "_" + Math.random().toString(36).slice(2, 6);
+  let c = null;
+  try {
+    c = mqtt.connect(MQ_WS, { clientId: cid, keepalive: 30, clean: true, reconnectPeriod: 4000, connectTimeout: 12000 });
+  } catch (e) { roomState.err = "连不上同步服务器"; paintRoom(); return; }
+  mq = c; mqReady = false; _quietUntil = Date.now() + 2200;
+  c.on("connect", () => {
+    if (c !== mq) return;
+    mqReady = true; roomState.err = "";
+    const base = roomBase();
+    try { c.subscribe([base + "item/#", base + "conf", base + "member/#"], { qos: 0 }, () => {}); } catch (e) {}
+    publishMember();
+    if (cfg.pushOn) {
+      if (cfg.sub) publishSub();
+      else currentSub().then(s => { if (s) { cfg.sub = s.toJSON ? s.toJSON() : s; saveCfg(); publishSub(); } }).catch(() => {});
+    }
+    if (_wantConf) { _wantConf = false; publishConf(); }
+    paintRoom(); paintPush();
+    setTimeout(() => { if (c === mq && mqReady) { if (_reseed) _reseed = false; roomReseed(); publishMember(); } }, 1400);
+  });
+  c.on("reconnect", () => { if (c === mq) { mqReady = false; paintRoom(); } });
+  c.on("close", () => { if (c === mq) { mqReady = false; paintRoom(); } });
+  c.on("offline", () => { if (c === mq) { mqReady = false; paintRoom(); } });
+  c.on("error", (e) => { if (c === mq) { roomState.err = String((e && e.message) || e).slice(0, 50); paintRoom(); } });
+  c.on("message", (tp, buf) => { if (c === mq) applyRemoteMsg(String(tp), buf ? buf.toString() : ""); });
+  paintRoom();
+}
+function roomSwitchCode(code) {
+  const old = cfg.room.code, dev = cfg.room.deviceId;
+  if (mqReady && old) { mqPub(ROOM_PFX + old + "/sub/" + dev, ""); mqPub(ROOM_PFX + old + "/member/" + dev, ""); }
+  cfg.room.code = code; saveCfg();
+  roomState.confAt = 0; _reseed = true;
+  roomConnect();
+  paintRoom();
+}
+function roomRefreshProfile() {
+  publishMember();
+  if (cfg.pushOn) publishSub();
+  paintRoom();
+}
+function paintRoom() {
+  const nr = $("#roomNoRoom"), inb = $("#roomIn");
+  if (nr && inb) {
+    const joined = inRoom();
+    nr.hidden = joined; inb.hidden = !joined;
+    const rc = $("#roomCodeText"); if (rc && joined) rc.textContent = cfg.room.code;
+    const n1 = $("#roomName"), n2 = $("#roomName2");
+    if (n1 && !n1.value) n1.value = cfg.room.memberName || "";
+    if (n2 && !n2.value) n2.value = cfg.room.memberName || "";
+    const mode = $("#roomMode"); if (mode) mode.textContent = joined ? (mqReady ? "已连接 · 一起编辑" : "连接中…") : (mqReady ? "单人模式" : "连接中…");
+    const mem = Object.values(roomState.members || {});
+    const online = mem.filter(m => Date.now() - (Number(m.seenAt) || 0) < 150000).length;
+    const st = $("#roomStat");
+    if (st) {
+      if (!joined) st.textContent = "现在只有这台手机在用（单人模式）：计划只存在本机，加入房间后才会和舍友一起编辑、一起收到提醒。";
+      else if (mqReady) st.textContent = "✅ 已连接 · 房间里 " + mem.length + " 台设备（" + online + " 台在线）" + (roomState.lastSync ? " · 上次同步 " + nowClock() : "");
+      else st.textContent = "正在连接同步服务器…" + (roomState.err ? "（" + roomState.err + "）" : "");
+    }
+    const mb = $("#roomMembers");
+    if (mb) {
+      const list = joined ? mem.slice().sort((a, b) => (a.id === cfg.room.deviceId ? -1 : 0) - (b.id === cfg.room.deviceId ? -1 : 0)) : [];
+      mb.innerHTML = list.map(m => {
+        const on = Date.now() - (Number(m.seenAt) || 0) < 150000;
+        return '<span class="mem' + (on ? " on" : "") + '">' + (on ? "🟢" : "⚪") + " " + esc(m.name || "舍友") + (m.plat ? " · " + esc(m.plat) : "") + (m.id === cfg.room.deviceId ? "（我）" : "") + "</span>";
+      }).join("");
+    }
+    const hint = $("#roomHint");
+    if (hint) hint.textContent = joined
+      ? "房间号就像一把钥匙：知道的人都能进来看和改。把上面 6 位房间号发给舍友，让他们在「加入房间」里输入即可（房间号不区分大小写）。计划改动会实时出现在大家手机上。"
+      : "怎么一起用：你先点「创建房间」拿到房间号 → 发给舍友 → 他们在自己手机（安卓 / 苹果都行）上打开同一个网页，输入房间号加入。";
+  }
+  const bl = $("#buildLabel");
+  if (bl) bl.textContent = "版本 " + BUILD + (inRoom() ? " · 房间 " + cfg.room.code + (mqReady ? " · 已同步" : " · 连接中…") : "");
+}
+$("#roomCreate").addEventListener("click", () => {
+  const nm = ($("#roomName").value || "").trim().slice(0, 10);
+  if (nm) cfg.room.memberName = nm;
+  if (!cfg.room.memberName) return toast("先填个昵称，舍友才知道哪条是谁加的", 2600);
+  saveCfg();
+  const code = newRoomCode();
+  _wantConf = true;                     /* 新房间：把本机的提醒点设置带过去 */
+  roomSwitchCode(code);
+  paintRoom();
+  toast("房间建好了，房间号 " + code + "，发给舍友让他们输入加入", 4200);
+});
+$("#roomJoin").addEventListener("click", () => {
+  const code = normCode($("#roomJoinCode").value);
+  if (code.length < 4) return toast("房间号不对：一般是 6 位字母数字", 2600);
+  if (code === cfg.room.code) return toast("你已经在这个房间里了");
+  const nm = ($("#roomName").value || "").trim().slice(0, 10);
+  if (nm) cfg.room.memberName = nm;
+  if (!cfg.room.memberName) return toast("先填个昵称，舍友才知道哪条是谁加的", 2600);
+  saveCfg();
+  _wantConf = false;
+  roomSwitchCode(code);
+  paintRoom();
+  toast("已加入房间 " + code + "，正在和舍友同步…", 3000);
+});
+$("#roomRename").addEventListener("click", () => {
+  const nm = ($("#roomName2").value || "").trim().slice(0, 10);
+  if (!nm) return toast("昵称不能为空");
+  cfg.room.memberName = nm; saveCfg(); roomRefreshProfile();
+  toast("昵称已改成「" + nm + "」", 2200);
+});
+$("#roomLeave").addEventListener("click", () => {
+  _wantConf = false;
+  roomSwitchCode(cfg.room.personal);
+  paintRoom();
+  toast("已退出房间：回到单人模式，本机的计划都还在", 3400);
+});
+$("#roomCopy").addEventListener("click", async () => {
+  const code = cfg.room.code || "";
+  try { await navigator.clipboard.writeText(code); toast("房间号 " + code + " 已复制，发给舍友吧", 2600); }
+  catch (e) { toast("复制失败，请手动发给舍友：" + code, 3200); }
+});
+
+/* ================= 到点推送（Web Push：服务器定时器从房间里取订阅和计划） ================= */
 let pushSub = null;
 async function currentSub() {
   if (pushSub) return pushSub;
@@ -2346,40 +2688,31 @@ async function currentSub() {
   } catch (e) { pushSub = null; }
   return pushSub || cfg.sub || null;
 }
-
 function paintPush() {
   const st = $("#pushState"); if (!st) return;
-  const tk = $("#ghToken"); if (tk) tk.value = cfg.ghToken || "";
-  const ss = $("#syncState");
   const set = (t, c) => { st.textContent = t; st.style.color = c || "var(--muted)"; };
   if (!pushSupport()) {
-    set("这个浏览器不支持网页推送（需要 iOS 16.4 以上）。上面的「导出到日历」同样能到点提醒，可以继续用。");
+    set("这个浏览器不支持网页推送（苹果需要 iOS 16.4 以上；安卓用 Chrome / Edge）。上面的「导出到日历」同样能到点提醒，可以继续用。", "var(--warn)");
     return;
   }
-  if (!standalone()) {
+  if (isIOS() && !standalone()) {
     set("现在是在 Safari 页面里打开的。请点「分享 → 添加到主屏幕」，再从桌面图标进来开启（iOS 的规定）。", "var(--warn)");
   } else if (Notification.permission === "denied") {
-    set("通知权限被拒绝了。去 iPhone 设置 → 通知 → 计划提醒，把「允许通知」打开。", "var(--danger)");
+    set("通知权限被拒绝了。去手机 设置 → 通知 → 计划提醒，把「允许通知」打开。", "var(--danger)");
   } else {
     currentSub().then(s => {
-      if (s && cfg.pushOn) set("✅ 推送已开启，计划一到列表就会自动同步，到点弹通知。", "var(--ok)");
+      if (s && cfg.pushOn) set(inRoom() ? "✅ 推送已开启：房间里的计划到点时，每个开了推送的手机都会收到。" : "✅ 推送已开启：到点时这台手机会收到提醒。加入房间后，房间里的计划会推给每个人。", "var(--ok)");
       else if (s) set("订阅已存在，但还没启用。点下面按钮启用。");
       else set("还没开启。点下面按钮，允许通知即可。");
     });
   }
-  if (ss) {
-    ss.textContent = cfg.lastSync
-      ? "上次同步：" + new Date(cfg.lastSync).toLocaleString("zh-CN", { hour12: false }) + (cfg.ghToken ? "" : "（token 已清空）")
-      : (cfg.ghToken ? "还没同步过，保存一次就会自动上传。" : "示例：粘贴 token 后点「保存并立即同步」。");
-  }
 }
-
 async function enablePush() {
   const btn = $("#pushBtn");
   btn.disabled = true; btn.textContent = "开启中…";
   try {
-    if (!pushSupport()) throw new Error("这个浏览器不支持网页推送（需要 iOS 16.4 以上）");
-    if (!standalone()) throw new Error("请先「添加到主屏幕」，从桌面图标打开本页再来开启");
+    if (!pushSupport()) throw new Error("这个浏览器不支持网页推送（苹果需要 iOS 16.4 以上）");
+    if (isIOS() && !standalone()) throw new Error("请先「添加到主屏幕」，从桌面图标打开本页再来开启");
     const perm = await Notification.requestPermission();
     if (perm !== "granted") throw new Error("没拿到通知权限：设置 → 通知 → 计划提醒，打开允许通知");
     const reg = await navigator.serviceWorker.ready;
@@ -2387,106 +2720,74 @@ async function enablePush() {
     if (!s) s = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(VAPID_PUB) });
     pushSub = s; cfg.sub = s.toJSON(); cfg.pushOn = true; saveCfg();
     paintPush();
-    toast(cfg.ghToken ? "已开启，正在同步计划…" : "已开启。再填入 token 就能自动同步", 3200);
-    if (cfg.ghToken) syncPush(true);
+    const okPub = publishSub();
+    toast(okPub ? (inRoom() ? "已开启，房间里的计划到点会推给这台手机" : "已开启，到点时这台手机会收到提醒；加入房间后全房间一起收到") : "已开启。连上同步服务器后会自动登记订阅", 3200);
   } catch (e) {
     toast(String((e && e.message) || e).slice(0, 90), 4200);
   } finally {
     btn.disabled = false; btn.textContent = "开启到点推送";
   }
 }
-
 function remindMinutes() { return REMINDS.filter(r => rmOn(r.key)).map(r => r.min); }
-function syncPayload() {
-  const now = Date.now();
-  const mins = remindMinutes();
-  const evs = items.filter(it => !it.done).map(it => ({
-    id: it.id, title: it.title, date: it.date, time: it.time || "",
-    location: it.location || "", isDeadline: !!it.isDeadline, reminders: mins
-  })).filter(e => {
-    const t = Date.parse(e.date + "T" + (e.time || (e.isDeadline ? "23:59" : "09:00")) + ":00+08:00");
-    return Number.isFinite(t) && t > now - 6 * 3600 * 1000;
-  });
-  const sub = (pushSub && pushSub.toJSON) ? pushSub.toJSON() : cfg.sub;
-  return { updatedAt: now, subs: sub ? [sub] : [], events: evs };
-}
-function ghHeaders() {
-  return {
-    "Authorization": "Bearer " + String(cfg.ghToken || "").trim(),
-    "Accept": "application/vnd.github+json",
-    "Content-Type": "application/json"
-  };
-}
-async function ghGet(path) {
-  const r = await fetch(GH_API + "/contents/" + path + "?t=" + Date.now(), { headers: ghHeaders(), cache: "no-store" });
-  if (r.status === 404) return null;
-  if (r.status === 401) throw new Error("token 无效或已过期（401）");
-  if (!r.ok) throw new Error("读取失败 " + r.status);
-  return await r.json();
-}
-async function ghPut(path, obj, msg) {
-  let sha = null;
-  try { const cur = await ghGet(path); sha = cur && cur.sha; } catch (e) { /* 拿不到就按新建处理 */ }
-  const body = { message: msg, content: b64utf8(JSON.stringify(obj, null, 2) + "\n"), branch: GH_BRANCH };
-  if (sha) body.sha = sha;
-  const r = await fetch(GH_API + "/contents/" + path, { method: "PUT", headers: ghHeaders(), body: JSON.stringify(body) });
-  if (!r.ok) {
-    let d = "";
-    try { const j = await r.json(); d = j.message || ""; } catch (e) {}
-    if (r.status === 401) throw new Error("token 无效或已过期（401）");
-    throw new Error("写入失败 " + r.status + (d ? "：" + d : ""));
-  }
-  return true;
-}
-async function syncPush(manual) {
-  if (!cfg.ghToken) { if (manual) toast("先填入 GitHub Token"); return false; }
-  const payload = syncPayload();
-  if (!payload.subs.length) { if (manual) toast("先点「开启到点推送」"); return false; }
-  try {
-    await ghPut("push.json", payload, "计划同步 " + new Date().toISOString().slice(0, 16).replace("T", " "));
-    cfg.lastSync = Date.now(); saveCfg(); paintPush();
-    if (manual) toast("已同步 " + payload.events.length + " 条计划，到点会推送");
-    return true;
-  } catch (e) {
-    if (manual) toast("同步失败：" + String((e && e.message) || e).slice(0, 80), 4400);
-    return false;
-  }
-}
-let syncTimer;
-function queueSync() {
-  if (!cfg.ghToken || !cfg.pushOn) return;
-  clearTimeout(syncTimer);
-  syncTimer = setTimeout(() => syncPush(false), 2500);
-}
 async function testPush() {
-  if (!cfg.ghToken) return toast("先填入 GitHub Token");
-  if (!cfg.pushOn) return toast("先点「开启到点推送」");
+  if (!pushSupport()) return toast("这个浏览器不支持网页推送（苹果需要 iOS 16.4 以上）", 3200);
+  if (Notification.permission !== "granted") return toast("先点上面「开启到点推送」并允许通知", 3000);
+  /* 1) 本机立刻弹一条（走 Service Worker，iPhone 上也能显示） */
   try {
-    await syncPush(false);
-    const r = await fetch(GH_API + "/actions/workflows/remind.yml/dispatches", {
-      method: "POST", headers: ghHeaders(),
-      body: JSON.stringify({ ref: GH_BRANCH, inputs: { test: "true" } })
-    });
-    if (r.status === 204) toast("已提交，1-2 分钟内会收到测试通知", 3600);
-    else if (r.status === 401) toast("token 无效（401）", 3600);
-    else if (r.status === 403 || r.status === 404) toast("token 权限不足：需要对这个仓库的 Contents + Actions 写权限", 4600);
-    else toast("触发失败 " + r.status, 3600);
-  } catch (e) {
-    toast("触发失败：" + String((e && e.message) || e).slice(0, 70), 4000);
-  }
+    const reg = await navigator.serviceWorker.ready;
+    await reg.showNotification("测试通知 ✅", { body: "能看到这条，说明这台手机的通知权限没问题。", icon: "./icon-192.png", badge: "./icon-192.png", tag: "plan-local-test", data: "./index.html" });
+  } catch (e) { toast("本机弹通知失败：" + String((e && e.message) || e).slice(0, 60), 3400); }
+  /* 2) 让云端定时器 5 分钟内给房间里所有开了推送的手机推一条（保留消息，定时器取走后会清掉） */
+  if (!cfg.pushOn) { try { await enablePush(); } catch (e) {} }
+  const ok = mqPub(roomBase() + "cmd/test", JSON.stringify({ id: "t" + Date.now().toString(36), at: Date.now(), by: meName() }));
+  toast(ok
+    ? "本机已弹一条；服务器会在 5 分钟内给" + (inRoom() ? "房间里所有开了推送的手机" : "这台手机") + "再推一条"
+    : "本机已弹一条；正在连接同步服务器，连上后再点一次测试", 4200);
 }
-
 $("#pushBtn").addEventListener("click", enablePush);
 $("#pushTest").addEventListener("click", testPush);
-$("#syncBtn").addEventListener("click", () => {
-  cfg.ghToken = $("#ghToken").value.trim();
-  saveCfg(); paintPush();
-  if (!cfg.ghToken) return toast("token 是空的");
-  syncPush(true);
+
+/* ================= 安装到手机桌面（安卓 / 苹果指引） ================= */
+let _deferredInstall = null;
+window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); _deferredInstall = e; paintInstall(); });
+window.addEventListener("appinstalled", () => { _deferredInstall = null; cfg.installTipOff = true; saveCfg(); toast("已安装到桌面 🎉 从桌面图标进入就能用", 3200); paintInstall(); });
+function installHTML() {
+  if (standalone()) return '<p class="hint">✅ 现在就是从桌面图标打开的，和原生 App 一样全屏运行。</p><p class="hint" style="margin-top:6px">到点推送记得在「到点推送」里点开启。</p>';
+  if (isIOS()) {
+    return '<p class="hint"><b>苹果（iPhone / iPad）怎么装：</b>用 <b>Safari</b> 打开本页 → 点底部中间「分享」按钮（方框带向上箭头）→ 往下滑点「<b>添加到主屏幕</b>」→ 右上角「添加」。<br>之后从桌面图标进入就是全屏 App。<b>到点推送必须从桌面图标打开后再开启</b>（iOS 16.4 以上）。</p>';
+  }
+  if (isAndroid()) {
+    return '<p class="hint"><b>安卓怎么装：</b>用 <b>Chrome 或 Edge</b> 打开本页 → 点右上角「⋮」→ 选「<b>安装应用</b>」或「<b>添加到主屏幕</b>」→ 确定。<br>之后从桌面图标进入就是全屏 App，通知和到点推送都走桌面图标。</p>' +
+      (_deferredInstall ? '<button class="btn" id="installNow" style="margin-top:8px">⬇️ 一键安装到桌面</button>' : '');
+  }
+  return '<p class="hint"><b>安卓</b>：Chrome / Edge 右上角「⋮」→「安装应用 / 添加到主屏幕」。<br><b>苹果</b>：Safari 底部「分享」→「添加到主屏幕」。</p>';
+}
+function paintInstall() {
+  const box = $("#installBox"); if (box) box.innerHTML = installHTML();
+  const tag = $("#platTag"); if (tag) tag.textContent = isIOS() ? "苹果版" : isAndroid() ? "安卓版" : "手机版";
+  const tip = $("#installTip");
+  if (tip) {
+    const show = !standalone() && !cfg.installTipOff;
+    tip.hidden = !show;
+    if (show) {
+      tip.innerHTML = (isIOS()
+        ? "📲 <b>苹果版</b>：用 Safari 打开本页 → 点底部「分享」→「添加到主屏幕」，桌面就会出现图标。"
+        : isAndroid()
+          ? "📲 <b>安卓版</b>：点右上角「⋮」→「安装应用 / 添加到主屏幕」，桌面就会出现图标，到点推送也靠它。"
+          : "📲 装到手机桌面：安卓用 Chrome 菜单「安装应用」；苹果用 Safari「分享 → 添加到主屏幕」。") +
+        ' <button id="tipX" aria-label="关闭">✕</button>';
+    }
+  }
+}
+$("#installBox").addEventListener("click", async e => {
+  if (!e.target.closest("#installNow")) return;
+  if (!_deferredInstall) return;
+  try { _deferredInstall.prompt(); } catch (err) {}
 });
-$("#syncOffBtn").addEventListener("click", () => {
-  cfg.ghToken = ""; cfg.pushOn = false; cfg.lastSync = 0; saveCfg(); paintPush();
-  toast("已关闭自动同步（已发出去的计划提醒会继续到点弹出）", 3600);
+$("#installTip").addEventListener("click", e => {
+  if (e.target.closest("#tipX")) { cfg.installTipOff = true; saveCfg(); paintInstall(); return; }
+  switchTab("set");
+  const c = $("#installCard"); if (c && c.scrollIntoView) setTimeout(() => c.scrollIntoView({ behavior: "smooth", block: "center" }), 60);
 });
 
 /* ================= 截图识别（本机 OCR，不上传） ================= */
@@ -2888,11 +3189,10 @@ $("#ocrFile").addEventListener("change", async e => {
 });
 
 /* ================= 版本与更新 ================= */
-const BUILD = "2026-12-14.31";
 (function paintBuild() {
-  const el = $("#buildLabel"), vt = $("#verText");
-  if (el) el.textContent = "版本 " + BUILD;
+  const vt = $("#verText");
   if (vt) vt.textContent = BUILD;
+  paintRoom();
 })();
 
 $("#updBtn").addEventListener("click", async () => {
@@ -2926,7 +3226,19 @@ renderPlan();
 if (fixedSrcN) toast("已按原始消息自动修正 " + fixedSrcN + " 条来源", 4200);
 paintDs();
 paintPush();
+paintInstall();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+
+/* ================= 房间同步：启动连接 + 保活 ================= */
+paintRoom();
+roomConnect();
+setInterval(() => { if (mqReady) publishMember(); }, 45000);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible") return;
+  if (!mqReady) roomConnect(); else publishMember();
+  paintPush();
+});
+window.addEventListener("online", () => { if (!mqReady) roomConnect(); });
 
 /* 微信/快捷指令等外部入口：?add=<内容> 直接填进来并自动提取 */
 (function handleAddParam() {
