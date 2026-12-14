@@ -157,6 +157,10 @@ nav.tabbar svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width
 .updopt button.on.neutral{background:#5d6773;border-color:#5d6773}
 .asktip{margin-top:7px;font-size:11.5px;color:#8a6d00}
 .dupask{margin-top:12px;border:1px solid #cfe0f3;background:#eaf3fd}
+.mgprev{margin:2px 0 8px;background:#eef7ee;border:1px solid #cfe6cf;border-radius:10px;padding:8px 10px}
+.mgprev .dch{font-size:10.5px;color:#4b7a4b;margin-bottom:3px}
+.mgprev b{font-size:13.5px;word-break:break-all}
+.mgprev .pm{font-size:11px;color:#4f6b4f;margin-top:3px;word-break:break-all}
 .dupcmp{display:flex;gap:8px;margin:4px 0 8px}
 .dupcmp>div{flex:1 1 0;min-width:0;background:#f7f8fa;border:1px solid var(--line);border-radius:10px;padding:8px 9px}
 .dupcmp>div.old{background:#eef4fb;border-color:#cfe0f3}
@@ -442,7 +446,7 @@ function renderPlan() {
   const t = today();
   renderSoon();
   const bar = $("#plBar");
-  if (bar) bar.hidden = !items.length;
+  if (bar) bar.hidden = !items.length || selectMode;
   if (!items.length && selectMode) exitSelect();
   const list = items.slice().sort(sortItems);
   if (!list.length) {
@@ -1022,9 +1026,9 @@ function mergeNote(a, b) {
   if (b.indexOf(a) >= 0) return b;
   return (a + "；" + b).slice(0, 120);
 }
-/* 把新信息合并进旧记录：保留 id / 完成状态，只换变化字段，并留一条变更记录 */
-function applyUpdate(oldIt, np, src, rawText) {
-  const merged = {
+/* 合并后的样子：新消息有的用新的，新消息没提的沿用旧的，备注两边都留 */
+function mergeFields(oldIt, np) {
+  return {
     title: mergeTitle(oldIt.title, np.title),
     date: np.date || oldIt.date,
     time: np.time || "",
@@ -1032,6 +1036,10 @@ function applyUpdate(oldIt, np, src, rawText) {
     note: mergeNote(oldIt.note, np.note),
     isDeadline: !!np.isDeadline
   };
+}
+/* 把新信息合并进旧记录：保留 id / 完成状态，只换变化字段，并留一条变更记录 */
+function applyUpdate(oldIt, np, src, rawText) {
+  const merged = mergeFields(oldIt, np);
   const changes = diffList(oldIt, merged);
   const whenChanged = fmtWhen(oldIt) !== fmtWhen(merged);
   oldIt.title = merged.title;
@@ -1216,13 +1224,15 @@ $("#clearParsedBtn").addEventListener("click", () => { parsed = []; renderParsed
 let askAll = "";
 function askDup(p, tgt, changes) {
   return new Promise(resolve => {
+    const mg = mergeFields(tgt, p);
     $("#sheetPanel").innerHTML = `
       <h3>这条和计划里的一条很像</h3>
-      <p class="hint" style="margin:-2px 2px 8px">事项名和来源都对上了。要说这是<b>同一件事</b>（改期 / 换地点 / 补充要求）吗？选「更新」会改原来那条，不会多出一条。</p>
+      <p class="hint" style="margin:-2px 2px 8px">事项名和来源都对上了。要说这是<b>同一件事</b>（改期 / 换地点 / 补充要求）吗？选「更新」会把信息并进原来那条、替换旧内容，不会多出一条。</p>
       <div class="dupcmp">
         <div><div class="dch">这次识别到的</div><b>${esc(p.title)}</b><div class="pm">${esc(fmtWhen(p))}</div><div class="pm">${p.location ? esc(p.location) : "没提地点"} · ${esc(srcLabel(p.src))}</div></div>
         <div class="old"><div class="dch">计划里已有的</div><b>${esc(tgt.title)}</b><div class="pm">${esc(fmtWhen(tgt))}</div><div class="pm">${tgt.location ? esc(tgt.location) : "没有地点"} · ${esc(srcLabel(tgt.src))}</div></div>
       </div>
+      <div class="mgprev"><div class="dch">更新后会是这一条</div><b>${esc(mg.title)}</b><div class="pm">${esc(fmtWhen(mg))}${mg.location ? " · " + esc(mg.location) : ""}</div>${mg.note ? '<div class="pm">' + esc(mg.note) + '</div>' : ""}</div>
       ${changes.length
         ? '<div class="updbox">' + changes.map(c => "· " + esc(c)).join("<br>") + '</div>'
         : '<div class="updbox">两边内容完全一样，选「更新」只会重新记一次来源。</div>'}
@@ -1394,6 +1404,7 @@ $("#bulkDel").addEventListener("click", () => {
 function showDupAsk(np, tgt, changes, note, val) {
   const old = document.getElementById("dupAsk");
   if (old) old.remove();
+  const mg = mergeFields(tgt, np);
   const box = document.createElement("div");
   box.id = "dupAsk";
   box.className = "updbox dupask";
@@ -1402,6 +1413,7 @@ function showDupAsk(np, tgt, changes, note, val) {
     + '<div><div class="dch">这次要填的</div><b>' + esc(np.title) + '</b><div class="pm">' + esc(fmtWhen(np)) + '</div><div class="pm">' + (np.location ? esc(np.location) : "没填地点") + ' · ' + esc(srcLabel(np.src)) + '</div></div>'
     + '<div class="old"><div class="dch">计划里已有的</div><b>' + esc(tgt.title) + '</b><div class="pm">' + esc(fmtWhen(tgt)) + '</div><div class="pm">' + (tgt.location ? esc(tgt.location) : "没有地点") + ' · ' + esc(srcLabel(tgt.src)) + '</div></div>'
     + '</div>'
+    + '<div class="mgprev"><div class="dch">更新后会是这一条</div><b>' + esc(mg.title) + '</b><div class="pm">' + esc(fmtWhen(mg)) + (mg.location ? " · " + esc(mg.location) : "") + '</div>' + (mg.note ? '<div class="pm">' + esc(mg.note) + '</div>' : "") + '</div>'
     + (changes.length ? '<div style="margin-top:7px">' + changes.map(c => "· " + esc(c)).join("<br>") + '</div>' : '<div style="margin-top:7px">两边内容完全一样，再加就是重复了。</div>')
     + (note ? '<div class="pm" style="margin-top:5px;color:#8a6d00">' + esc(note) + '</div>' : "")
     + '<div class="updopt">'
@@ -2033,7 +2045,7 @@ $("#ocrFile").addEventListener("change", async e => {
 });
 
 /* ================= 版本与更新 ================= */
-const BUILD = "2026-12-14.17";
+const BUILD = "2026-12-14.18";
 (function paintBuild() {
   const el = $("#buildLabel"), vt = $("#verText");
   if (el) el.textContent = "版本 " + BUILD;
