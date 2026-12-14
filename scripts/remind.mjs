@@ -83,7 +83,8 @@ if (TEST) {
     if (!Number.isFinite(start)) continue;
     const remind = Array.isArray(ev.reminders) ? ev.reminders : [];
     for (const mins of remind) {
-      const key = `${ev.id}|${mins}`;
+      /* 键里带日期时间：改期后同一条计划会重新按新时间提醒，不会被旧的发送记录挡住 */
+      const key = `${ev.id}|${ev.date}|${ev.time || ""}|${mins}`;
       const trigger = start - Number(mins) * 60000;
       if (trigger > now) continue;                  // 还没到
       if (trigger <= now - WINDOW_MIN * 60000) continue; // 太久了，不再补发
