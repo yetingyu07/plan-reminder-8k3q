@@ -1,5 +1,5 @@
 /* 计划提醒 - Service Worker（离线外壳 + 后续推送预留） */
-const VERSION = "plan-v23";
+const VERSION = "plan-v24";
 const SHELL = ["./index.html", "./parser.js", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png"];
 
 self.addEventListener("install", (e) => {
