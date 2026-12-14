@@ -1,0 +1,52 @@
+name: plan-remind
+
+on:
+  schedule:
+    # 每 5 分钟检查一次（GitHub 免费额度的最小间隔，实际可能延迟几分钟）
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+    inputs:
+      test:
+        description: "发送一条测试推送"
+        required: false
+        default: "false"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: plan-remind
+  cancel-in-progress: false
+
+jobs:
+  remind:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: 安装依赖
+        run: npm i web-push@3.6.7 --no-save --no-fund --no-audit
+
+      - name: 检查并推送提醒
+        env:
+          VAPID_PUBLIC_KEY: ${{ secrets.VAPID_PUBLIC_KEY }}
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+          VAPID_SUBJECT: ${{ secrets.VAPID_SUBJECT }}
+          TEST_PUSH: ${{ inputs.test }}
+        run: node scripts/remind.mjs
+
+      - name: 记录已发送状态
+        run: |
+          git config user.name "plan-bot"
+          git config user.email "plan-bot@users.noreply.github.com"
+          if [ -n "$(git status --porcelain state.json)" ]; then
+            git add state.json
+            git commit -m "chore: 更新已发送记录"
+            git push
+          else
+            echo "状态无变化"
+          fi
