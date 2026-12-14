@@ -155,18 +155,25 @@ nav.tabbar svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width
 #ocrPick .pkhead,.srcask .pkhead{font-size:12.5px;color:#8a5a00;font-weight:600;line-height:1.55;margin-bottom:2px}
 .srcask .pkhead{font-size:16px;color:var(--text);margin:0 0 4px}
 #ocrPick .pkrow,.srcask .pkrow{padding:9px 0 2px;margin-top:7px;border-top:1px dashed #ecd6a8}
-.srcask .pkrow{border-top-color:#e6e8ec;margin-top:10px;padding-top:10px}
+.srcask .pkrow{display:flex;gap:10px;align-items:flex-start;border-top-color:#e6e8ec;margin-top:10px;padding-top:10px}
+.srcask .pkmain{flex:1;min-width:0}
 #ocrPick .pkq,.srcask .pkq{font-size:12px;color:#6b5a33;line-height:1.5;margin-bottom:7px}
-.srcask .pkq{font-size:13px;color:var(--text);margin-bottom:8px}
+.srcask .pkq{font-size:13px;color:var(--text);margin-bottom:7px}
+.srcask .pkmeta{font-size:11.5px;color:var(--muted)}
 #ocrPick .pkq b,.srcask .pkq b{color:#2f6ea8}
 #ocrPick .pkb,.srcask .pkb{display:flex;flex-wrap:wrap;gap:6px}
 #ocrPick button,.srcask button{font-size:12.5px;padding:6px 10px;border-radius:999px;border:1px solid #e6d5b0;background:#fff;color:var(--text)}
-.srcask button{border-color:var(--line);padding:7px 11px;font-size:13px}
+.srcask button{border-color:var(--line);padding:6px 10px;font-size:12.5px}
 #ocrPick button.gs,.srcask button.gs{border-style:dashed;border-color:#9fb9d6;color:#3b6ea5}
 #ocrPick button.on,.srcask button.on{background:#2f6ea8;border-color:#2f6ea8;color:#fff;font-weight:600}
-.srcask .pkim{margin:0 0 8px;background:#f2f4f7;border:1px solid var(--line);border-radius:10px;padding:5px;text-align:center;max-height:260px;overflow:hidden;position:relative}
-.srcask .pkim img{width:100%;height:auto;display:block;border-radius:7px}
-.srcask .pkim::after{content:"只露出上半部分，对照顶部内容认图";position:absolute;left:0;right:0;bottom:0;padding:5px 0 3px;font-size:11px;color:#6b7280;background:linear-gradient(rgba(255,255,255,0),rgba(255,255,255,.96) 55%)}
+#ocrPick button.pkmore,#ocrPick button.pkother,.srcask button.pkmore,.srcask button.pkother{color:var(--muted);background:#f7f8fa}
+.srcask .pkim{flex:0 0 auto;width:74px;height:98px;border-radius:8px;overflow:hidden;border:1px solid var(--line);background:#f2f4f7;position:relative;cursor:zoom-in}
+.srcask .pkim img{width:100%;height:100%;object-fit:cover;object-position:top;display:block}
+.srcask .pkim::after{content:"放大";position:absolute;right:3px;bottom:3px;font-size:10px;line-height:1.3;color:#fff;background:rgba(15,20,30,.5);border-radius:5px;padding:1px 5px}
+.srcask .pkrow.zoomed{display:block}
+.srcask .pkrow.zoomed .pkim{width:100%;height:auto;max-height:300px;cursor:zoom-out;margin-bottom:8px}
+.srcask .pkrow.zoomed .pkim img{height:auto;max-height:300px;object-fit:contain}
+.srcask .pkrow.zoomed .pkim::after{content:"收起"}
 #ocrPick .pksheet-btn{display:block;width:100%;margin-top:9px;padding:8px 10px;border-radius:10px;border:1px solid #e0c58a;background:#fff;color:#8a5a00;font-weight:600;font-size:12.5px}
 .updbox{margin-top:8px;font-size:11.5px;color:#2f6ea8;background:#eaf3fd;border-radius:8px;padding:7px 9px;line-height:1.55}
 .updbox b{color:#1f5b8f}
@@ -250,7 +257,7 @@ nav.tabbar svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width
     <div class="card">
       <div class="group-title" style="margin-top:0"><b>截图识别是怎么做的</b></div>
       <p class="hint">点「从图片识别」→ 选截图（<b>可以按住多选，一次选好几张</b>；也能直接拍照）→ App 在本机把文字读出来，一张一张识别，<b>每张的结果会接在后面追加</b>，前几张不会被后面的顶掉；还会顺带认出<b>每张截图来自哪个应用</b>（微信 / QQ / 课堂派 / 学习通 / 雨课堂 / 批改网 / 钉钉…），然后自动提取事项。<b>图片不会上传</b>，识别在本机完成，不花钱、不看网络脸色。</p>
-      <p class="hint" style="margin-top:6px">识别结果里每条左上角会标「图2 · 微信」，一眼能看出这条是从第几张截图读出来的；同一张内容在两页截图里都出现（比如聊天记录上下翻了两屏），只留一条，不会重复。<b>要是哪张图认不准来自哪个应用</b>，识别完会弹出来给你看是哪张图，图片下面一排应用按钮，点一下正确的应用，那张图的所有条目来源一起改；关掉后添加页顶部还有块黄色小面板可以改。</p>
+      <p class="hint" style="margin-top:6px">识别结果里每条左上角会标「图2 · 微信」，一眼能看出这条是从第几张截图读出来的；同一张内容在两页截图里都出现（比如聊天记录上下翻了两屏），只留一条，不会重复。<b>只要认不准来自哪个应用</b>，识别完会弹出来一次列出所有拿不准的图：左边缩略图（点一下放大），下面一排应用按钮，点一下那张图的所有条目来源一起改；没选就先用猜的（卡片上会标「待确认」），之后在添加页顶部黄色小面板里还能改。</p>
       <p class="hint" style="margin-top:6px">来源存在计划里：那条卡片下面会有个「📷 微信 · 机器人251班」的小标签，<b>点一下它</b>就展开应用、群名、谁发的、发布时间和原始消息全文；认错了就点展开里的「补充 / 修改来源」自己改。</p>
       <p class="hint" style="margin-top:6px">第一次用要下载约 2MB 的中文识别数据（存在手机上，之后离线也能用）；识别大概 3～10 秒，字太小或很糊的截图可能认错几个字，识别出来的原文会填在输入框里，可以直接改。</p>
     </div>
@@ -603,12 +610,19 @@ function appShort(name) {
 function srcChip(it) {
   const s = it.src || {};
   if (!(s.app || s.group || s.sender || s.postedAt || it.raw)) return "";
-  let lab = "";
+  let lab = "", em = appEmoji(s.app);
   const g = s.group || "", a = s.app || "", aS = appShort(a);
+  const unsure = !a || !!s.unsure;
+  if (unsure) em = "❓";
   if (!a) {
     /* 没认出应用时不装懂：直接写「来源待确认」，不让标签看起来像只有课程/群名 */
     const rest = g ? (g.length > 9 ? g.slice(0, 9) + "…" : g) : "";
     lab = "来源待确认" + (rest ? " · " + rest : "");
+  } else if (unsure) {
+    /* 只是猜的、还没经你确认：标成「QQ（待确认）」，别装成确定 */
+    const tail = "（待确认）";
+    const restMax = Math.max(4, 16 - aS.length - tail.length - 3);
+    lab = aS + tail + (g && g !== a && g.indexOf(a) < 0 ? " · " + (g.length > restMax ? g.slice(0, restMax) + "…" : g) : "");
   } else if (g && g !== a && g.indexOf(a) < 0) {
     /* 应用名优先显示（慕课 / QQ / 微信…），课程名或群名跟在后面，太长就截断群名而不是截断应用名 */
     const restMax = Math.max(4, 16 - aS.length - 3);
@@ -617,15 +631,16 @@ function srcChip(it) {
     lab = aS || g || "来源";
   }
   const open = expanded.has(it.id);
-  return '<button class="tag src" data-src="' + it.id + '">' + appEmoji(s.app) + ' ' + esc(lab) + (open ? " ▴" : "") + '</button>';
+  return '<button class="tag src" data-src="' + it.id + '">' + em + ' ' + esc(lab) + (open ? " ▴" : "") + '</button>';
 }
 function srcBox(it) {
   const s = it.src || {};
   const row = (k, v) => '<div class="srow"><b>' + k + '</b><span>' + (v ? esc(v) : '<i class="none">未识别，可补充</i>') + '</span></div>';
   const hist = (it.hist || []).slice(0, 3).map(h => '<div class="histline">' + fmtStamp(h.at) + " 更新：" + esc((h.changes || []).join("；") || "内容调整") + '</div>').join("");
+  const appTxt = s.app ? (s.app + (s.unsure ? "（识别不太确定，可点下面修改）" : "")) : "";
   return '<div class="srcbox">' +
     '<div class="svc">来源信息</div>' +
-    row("来自应用", s.app) + row("群 / 平台", s.group) + row("发送人", s.sender) + row("发布时间", s.postedAt) + row("收录于", s.importedAt) +
+    row("来自应用", appTxt) + row("群 / 平台", s.group) + row("发送人", s.sender) + row("发布时间", s.postedAt) + row("收录于", s.importedAt) +
     (hist ? '<div class="svc" style="margin-top:9px">变更记录</div>' + hist : "") +
     (it.raw
       ? '<div class="svc" style="margin-top:9px">原始消息</div><div class="srcraw">' + esc(it.raw) + '</div>'
@@ -723,21 +738,28 @@ function guessApp(text) {
   };
   const scored = [];
   for (const r of APP_RULES) {
-    let score = 0, first = 1e9, hard = false;
-    for (const k of (r.lit || [])) { const i = at(k); if (i >= 0) { score += 10; hard = true; if (i < first) first = i; } }
-    for (const k of (r.strong || [])) { const i = at(k); if (i >= 0) { score += 3; hard = true; if (i < first) first = i; } }
+    let score = 0, first = 1e9, hard = false, litN = 0, hardN = 0;
+    for (const k of (r.lit || [])) { const i = at(k); if (i >= 0) { score += 10; hard = true; litN++; if (i < first) first = i; } }
+    for (const k of (r.strong || [])) { const i = at(k); if (i >= 0) { score += 3; hard = true; hardN++; if (i < first) first = i; } }
     for (const k of (r.weak || [])) { const i = at(k); if (i >= 0) { score += 1; if (i < first) first = i; } }
-    for (const rx of (r.re || [])) { const m4 = hay.match(rx); if (m4) { score += 3; hard = true; const i = hay.indexOf(m4[0]); if (i >= 0 && i < first) first = i; } }
+    for (const rx of (r.re || [])) { const m4 = hay.match(rx); if (m4) { score += 3; hard = true; hardN++; const i = hay.indexOf(m4[0]); if (i >= 0 && i < first) first = i; } }
     if (!score) continue;
     if (r.strict && !hard) continue;      /* 平台类应用必须有硬证据（字面名或专属词），光靠“作业/课件”不算 */
     if (r.min && score < r.min) continue;
-    scored.push({ app: r.app, emoji: r.emoji, score, first });
+    scored.push({ app: r.app, emoji: r.emoji, score, first, litN, hardN });
   }
   scored.sort((a, b) => (b.score - a.score) || (a.first - b.first));
   const best = scored[0] || null;
   /* 备选：认不准的时候给你点一下，而不是硬塞一个错答案 */
   const tops = scored.filter(x => x.score >= 2).slice(0, 3).map(x => x.app);
-  if (best) return { app: best.app, emoji: best.emoji, sure: best.score >= 3, tops };
+  if (best) {
+    /* 只有「界面直接印着应用名」或「至少两个独立强特征且领先明显」才算认准；
+       其余（单个强特征、只靠弱特征凑分、两个应用咬得很近）一律当不确定，交给用户看一眼 */
+    const second = scored[1] ? scored[1].score : 0;
+    const lead = best.score - second;
+    const sure = (best.litN > 0 && lead >= 5) || (best.hardN >= 2 && lead >= 3);
+    return { app: best.app, emoji: best.emoji, sure, tops };
+  }
   /* 没有 App 字样时：群里那种「名称(数字)」+ 时间戳，基本是聊天截图 */
   if (/[\u4e00-\u9fa5A-Za-z0-9]{2,14}\s*[\(（]\s*\d{1,4}\s*[\)）]/.test(raw) || /\n\s*(\d{1,2}[:：]\d{2})\s*\n/.test(raw))
     return { app: "聊天（微信 / QQ）", emoji: "💬", sure: false, tops };
@@ -1398,8 +1420,10 @@ function applyUpdate(oldIt, np, src, rawText) {
     group: src.group || s.group || "",
     sender: src.sender || s.sender || "",
     postedAt: src.postedAt || s.postedAt || "",
-    importedAt: s.importedAt || src.importedAt || ""
+    importedAt: s.importedAt || src.importedAt || "",
+    unsure: src.unsure === true
   };
+  if (!oldIt.src.unsure) delete oldIt.src.unsure;
   if (rawText) {
     if (oldIt.raw && oldIt.raw !== rawText) oldIt.rawPrev = oldIt.raw.slice(0, 800);
     oldIt.raw = rawText;
@@ -1432,14 +1456,19 @@ function currentGuess() {
 function mergedSrc(p) {
   const s = (p && p.src) || {};
   /* 手动改过来源的，一律以你改的为准 */
-  if (p && p.srcManual) return { app: s.app || "", group: s.group || "", sender: s.sender || "", postedAt: s.postedAt || "" };
-  const mine = (p && p.raw) ? guessSource(p.raw) : { app: "", group: "", sender: "", postedAt: "" };
+  if (p && p.srcManual) return { app: s.app || "", group: s.group || "", sender: s.sender || "", postedAt: s.postedAt || "", unsure: false };
+  const mine = (p && p.raw) ? guessSource(p.raw) : { app: "", group: "", sender: "", postedAt: "", appSure: false };
   const grp = (mine.group && !mine._grpFallback) ? mine.group : (s.group || mine.group || "");
+  const app = mine.app || s.app || "";
+  /* 从图片识别出来的条目才带「待确认」：识别拿不准就当没确认，卡片上显示「QQ（待确认）」 */
+  const fromOcr = !!(p && (p._sid || p._ph || (p.src && p.src.unsure !== undefined)));
+  const unsure = fromOcr ? !(app && mine.appSure && !/^聊天/.test(mine.app)) : false;
   return {
-    app: mine.app || s.app || "",
+    app: app,
     group: grp,
     sender: mine.sender || s.sender || "",
-    postedAt: mine.postedAt || s.postedAt || ""
+    postedAt: mine.postedAt || s.postedAt || "",
+    unsure: unsure
   };
 }
 function candOf(e) {
@@ -1494,7 +1523,7 @@ function renderParsed() {
     <div class="evt${identical && !act ? " dup" : (same ? " upd" : "")}" data-i="${i}">
       <button class="del" data-del="${i}">删除</button>
       ${badge}
-      ${e._ph ? '<span class="phchip">' + esc(e._ph) + (e.src && e.src.app ? " · " + esc(e.src.app) : "") + '</span>' : ""}
+      ${e._ph ? '<span class="phchip">' + esc(e._ph) + (e.src && e.src.app ? " · " + esc(appShort(e.src.app)) + (e.src.unsure ? "？" : "") : (e.src && e.src.unsure ? " · 来源待确认" : "")) + '</span>' : ""}
       <input class="mini" data-k="title" value="${esc(e.title)}" placeholder="事项">
       <div class="g3">
         <input class="mini" type="date" data-k="date" value="${e.date}">
@@ -1559,17 +1588,27 @@ $("#aiBtn").addEventListener("click", async () => {
         if (!m) return;
         if (m.raw && !e.raw) e.raw = m.raw;
         if (m._ph && !e._ph) e._ph = m._ph;
-        if (m.srcManual) { e.srcManual = true; e.src = Object.assign({}, m.src || {}); }
+        if (m._sid && !e._sid) e._sid = m._sid;
+        if (m.srcManual) { e.srcManual = true; e.src = Object.assign({}, m.src || {}); e.src.unsure = false; }
         else if (m.src) {
           const ms = m.src, ai = e.src || {};
           const grp = (ms.group && ms.group !== ms.app) ? ms.group : (ai.group && ai.group !== ms.app ? ai.group : (ms.group || ai.group || ""));
-          e.src = { app: ms.app || ai.app || "", group: grp, sender: ms.sender || ai.sender || "", postedAt: ms.postedAt || ai.postedAt || "" };
+          e.src = { app: ms.app || ai.app || "", group: grp, sender: ms.sender || ai.sender || "", postedAt: ms.postedAt || ai.postedAt || "", unsure: ms.unsure === true };
         }
       });
-      /* 单张图又没对上任何旧条目时：整段文本就是这张图的，原文照样记上 */
+      /* 单张图又没对上任何旧条目时：整段文本就是这张图的，原文/图号/来源照样记上 */
       if (_ocrShots.length === 1) {
         const s0 = _ocrShots[0];
-        parsed.forEach(e => { if (!e.raw && s0.text) { e.raw = s0.text; if (!e._ph) e._ph = s0.ph || ""; } });
+        parsed.forEach(e => {
+          if (!e.raw && s0.text) {
+            e.raw = s0.text;
+            if (!e._ph) e._ph = s0.ph || "";
+            if (!e._sid) e._sid = s0.sid || "";
+            e.src = e.src || {};
+            if (!e.src.app && s0.app) e.src.app = s0.app;
+            if (s0.sure !== true) e.src.unsure = true; else delete e.src.unsure;
+          }
+        });
       }
     }
     renderParsed();
@@ -1590,7 +1629,7 @@ $("#aiBtn").addEventListener("click", async () => {
 $("#clearParsedBtn").addEventListener("click", () => {
   _ocrShots.forEach(s => { if (s.url) { try { URL.revokeObjectURL(s.url); } catch (err) {} } });
   closeSrcAskIfOpen();
-  parsed = []; renderParsed(); $("#pasteBox").value = ""; _ocrShots = []; paintOcrPick();
+  parsed = []; renderParsed(); $("#pasteBox").value = ""; _ocrShots = []; expandedShot = ""; paintOcrPick();
 });
 /* 保存前的确认弹窗：左边这次识别到的，右边计划里已有的，由你决定更不更新 */
 let askAll = "";
@@ -1646,6 +1685,7 @@ $("#saveAllBtn").addEventListener("click", async () => {
         app: ms.app, group: ms.group, sender: ms.sender, postedAt: ms.postedAt,
         importedAt: new Date().toISOString().slice(0, 10)
       };
+      if (ms.unsure) src.unsure = true;
       if (batch.some(x => sameItem(x, p))) { skipped++; rest.push(p); continue; }
       const c = candOf(p);
       let tgt = p._tgtId ? (items.find(x => x.id === p._tgtId) || null) : null;
@@ -1679,7 +1719,7 @@ $("#saveAllBtn").addEventListener("click", async () => {
         continue;
       }
       const it = { ...p, src, raw: p.raw || rawText, done: false, createdAt: Date.now() };
-      delete it._act; delete it._tgtId; delete it._ph; delete it._srcLock;
+      delete it._act; delete it._tgtId; delete it._ph; delete it._sid; delete it._srcLock;
       items.push(it); batch.push(it); added++;
     }
   } catch (err) {
@@ -1693,7 +1733,12 @@ $("#saveAllBtn").addEventListener("click", async () => {
     return toast(cancelled ? "已停下，计划没有改动" : "这 " + skipped + " 条和计划里一样，没有重复加入", 3200);
   }
   save();
-  parsed = rest; renderParsed(); paintOcrPick();
+  parsed = rest; renderParsed();
+  if (!parsed.length) {
+    _ocrShots.forEach(s => { if (s.url) { try { URL.revokeObjectURL(s.url); } catch (err) {} } });
+    _ocrShots = []; expandedShot = "";
+  }
+  paintOcrPick();
   if (!parsed.length) $("#pasteBox").value = "";
   const parts = [];
   if (updated) parts.push("更新 " + updated + " 条");
@@ -1908,7 +1953,8 @@ function openEditor(it, focusSrc) {
     };
     const srcTouched = val.src.app !== (s0.app || "") || val.src.group !== (s0.group || "")
       || val.src.sender !== (s0.sender || "") || val.src.postedAt !== (s0.postedAt || "");
-    if (srcTouched) val.srcManual = true;
+    if (srcTouched) val.srcManual = true;                 /* 你改过来源：以你选的为准，不再标待确认 */
+    else if (s0.unsure) val.src.unsure = true;            /* 没动来源：原来标着待确认就继续标着 */
     if (isNew) {
       const cand = { ...cur, ...val };
       /* 名字像 / 来源像 → 不自动处理，先问你 */
@@ -2433,6 +2479,7 @@ async function extractList(text) {
 /* 追加进识别结果：先识别的绝不被后面的顶掉；同一内容在两张截图里都出现只留一条 */
 function appendParsed(list, meta) {
   const fresh = [], g = meta.guess || {};
+  const gsure = !!(g.app && g.appSure && !/^聊天/.test(g.app));   /* 只有认准了才算“已确认”，其余都标待确认 */
   let dup = 0, merged = 0;
   for (const e of list) {
     const s0 = e.src || {};
@@ -2443,11 +2490,13 @@ function appendParsed(list, meta) {
     e.src = {
       app: app,
       group: grp,
-      sender: g.sender || s0.sender || "", postedAt: g.postedAt || s0.postedAt || ""
+      sender: g.sender || s0.sender || "", postedAt: g.postedAt || s0.postedAt || "",
+      unsure: !gsure
     };
     e.raw = meta.text;
     e._srcLock = true;      /* 来源按这张图自己算，不跟输入框里的合并全文混 */
     e._ph = meta.ph || "";
+    e._sid = meta.sid || "";
     delete e._act; delete e._tgtId;
     const pool = parsed.concat(fresh);
     /* 上下两屏截图重叠：同一件事同一时间同一地点，只留一条（备注两边都留） */
@@ -2455,6 +2504,7 @@ function appendParsed(list, meta) {
     if (twin) {
       twin.note = mergeNote(twin.note, e.note);
       if (!twin.location && e.location) twin.location = e.location;
+      if (e._sid && twin._sid !== e._sid) twin._sid = twin._sid ? twin._sid + "|" + e._sid : e._sid;
       dup++; continue;
     }
     const near = pool.find(x => normTitle(x.title) === normTitle(e.title) && x.date === e.date && sameSrc(x.src, e.src).same);
@@ -2464,6 +2514,8 @@ function appendParsed(list, meta) {
       if (e.time) near.time = e.time;
       near.location = mg.location; near.note = mg.note; near.isDeadline = mg.isDeadline;
       if (e._ph && near._ph && near._ph.indexOf(e._ph) < 0) near._ph = near._ph + " + " + e._ph;
+      if (e._sid && near._sid !== e._sid) near._sid = near._sid ? near._sid + "|" + e._sid : e._sid;
+      if (near.src && e.src) near.src.unsure = !!(near.src.unsure && e.src.unsure);
       merged++; continue;
     }
     fresh.push(e);
@@ -2472,29 +2524,54 @@ function appendParsed(list, meta) {
   return { add: fresh.length, dup, merged };
 }
 $("#ocrBtn").addEventListener("click", () => $("#ocrFile").click());
-/* 认不准就别硬猜：每张拿不准来源的截图都列出来（带缩略图），下面给全套应用按钮，让你点一下确认；
-   拿得准的（界面直接印着应用名/独有字样）不打扰。选中后这批条目（按「图N」关联）的来源一起改 */
+/* 认不准就别硬猜：所有拿不准来源的截图一次性列出来（带缩略图），图片下面给应用按钮，点一下确认；
+   拿得准的（界面直接印着应用名，或两个以上独立强特征且明显领先）不打扰。
+   每张图有独立 sid，前后几批导入的图也能攒在一起问，不会串图 */
 const APP_PICK = ["微信", "QQ", "课堂派", "学习通", "中国大学MOOC", "雨课堂", "智慧树", "批改网", "钉钉", "企业微信", "腾讯会议", "邮件", "短信"];
-let _ocrShots = [];   /* [{ph, app, sure, top, picked, url, text}] 每次识别一批图记一份 */
+let _ocrShots = [];   /* [{sid, ph, label, app, sure, top, picked, url, text}] 本次会话里攒着的图 */
+let _shotSeq = 0;
+let expandedShot = "";   /* 哪一张展开了全部应用按钮 */
 function unsureShots() { return _ocrShots.filter(s => !s.sure || s.picked); }
+function sidsOf(it) { return String((it && it._sid) || "").split("|").map(x => x.trim()).filter(Boolean); }
+function phsOf(it) { return String((it && it._ph) || "").split("+").map(x => x.trim()).filter(Boolean); }
+/* 这张图对应识别结果里的哪几条（用来显示「这张识别出 N 条」） */
+function shotItems(s) {
+  const P = s.ph ? [s.ph] : [];
+  return parsed.filter(it => {
+    const ss = sidsOf(it);
+    if (s.sid && ss.length) return ss.indexOf(s.sid) >= 0;
+    if (ss.length) return false;
+    return P.length && phsOf(it).some(x => P.indexOf(x) >= 0);
+  });
+}
 function shotRowHTML(s, withImg) {
-  const opts = [];
-  const push = a => { if (a && opts.indexOf(a) < 0) opts.push(a); };
-  if (s.picked) push(s.picked);
-  push(s.app);
+  const sid = s.sid || "";
+  const picked = s.picked || "", guess = s.app || "";
+  const full = expandedShot === sid;
+  const order = [];
+  const push = a => { if (a && order.indexOf(a) < 0) order.push(a); };
+  if (picked) push(picked);
+  push(guess);
   for (const a of (s.top || [])) push(a);
+  for (const a of ["微信", "QQ", "中国大学MOOC", "课堂派", "学习通", "雨课堂", "智慧树", "批改网"]) push(a);
   for (const a of APP_PICK) push(a);
-  const who = s.ph ? "第 " + s.ph.replace("图", "") + " 张" : "这张图";
+  const who = s.label || (s.ph ? "第 " + s.ph.replace("图", "") + " 张" : "这张图");
+  const cnt = shotItems(s).length;
   let q;
-  if (s.picked) q = who + "：已选 <b>" + esc(appShort(s.picked)) + "</b>（点别的可以改）";
-  else if (s.app) q = who + "：看不太准" + (/^聊天/.test(s.app) ? "（只看出是聊天，分不清微信还是 QQ）" : "（我猜的是 <b>" + esc(appShort(s.app)) + "</b>）") + "，点下面正确的应用：";
+  if (picked) q = who + "：已选 <b>" + esc(appShort(picked)) + "</b>（点别的可以改）";
+  else if (guess) q = who + "：不太确定" + (/^聊天/.test(guess) ? "（只看出是聊天，分不清微信还是 QQ）" : "（我猜的是 <b>" + esc(appShort(guess)) + "</b>）") + "，点下面正确的应用：";
   else q = who + "：没认出是哪个应用，点下面选：";
-  const btns = opts.map(a => {
-    const cls = (s.picked === a ? "on" : (a === s.app ? "gs" : ""));
+  const meta = cnt ? '<span class="pkmeta"> · 这张识别出 ' + cnt + ' 条</span>' : "";
+  const show = full ? order : order.slice(0, 6);
+  const btns = show.map(a => {
+    const cls = (picked === a ? "on" : (a === guess ? "gs" : ""));
     return '<button class="' + cls + '" data-pkapp="' + esc(a) + '">' + esc(appShort(a)) + '</button>';
-  }).join("") + '<button data-pkother="1">其他…</button>';
-  const img = (withImg && s.url) ? '<div class="pkim"><img src="' + s.url + '" alt="' + esc(who) + '的截图"></div>' : "";
-  return '<div class="pkrow" data-ph="' + esc(s.ph || "") + '">' + img + '<div class="pkq">' + q + '</div><div class="pkb">' + btns + '</div></div>';
+  }).join("")
+    + (order.length > 6 ? '<button class="pkmore" data-pkmore="' + esc(sid) + '">' + (full ? "收起" : "更多…") + '</button>' : "")
+    + '<button class="pkother" data-pkother="1">其他…</button>';
+  const img = (withImg && s.url) ? '<div class="pkim" data-pkzoom="1"><img src="' + s.url + '" alt="' + esc(who) + '的截图"></div>' : "";
+  return '<div class="pkrow" data-sid="' + esc(sid) + '" data-ph="' + esc(s.ph || "") + '">' + img +
+    '<div class="pkmain"><div class="pkq">' + q + meta + '</div><div class="pkb">' + btns + '</div></div></div>';
 }
 /* 添加页里常驻的黄色小面板（弹窗关掉后还能在这里改 / 再看图） */
 function paintOcrPick() {
@@ -2503,20 +2580,21 @@ function paintOcrPick() {
   const rows = unsureShots();
   if (!rows.length || !parsed.length) { box.hidden = true; box.innerHTML = ""; return; }
   const left = rows.filter(s => !s.picked).length;
-  const head = '<div class="pkhead">' + (left ? "还有 " + left + " 张图的来源没确认，点下面选（或点「看图片」对照）" : "来源已确认，点错了还能在这里改") + '</div>';
+  const head = '<div class="pkhead">' + (left ? "还有 " + left + " 张图拿不准来源（共 " + parsed.length + " 条待加入），点下面的应用确认；不确定可以先用我猜的" : "来源都确认过了，点错了还能在这里改") + '</div>';
   box.innerHTML = head + rows.map(s => shotRowHTML(s, false)).join("") +
-    '<button class="pksheet-btn" data-pksheet="1">📷 看图片确认来源</button>';
+    '<button class="pksheet-btn" data-pksheet="1">📷 看图片确认来源（' + rows.length + ' 张）</button>';
   box.hidden = false;
 }
-/* 识别完弹出来的底部弹窗：一张图一块，图在上、选项在下 */
+/* 识别完弹出来的底部弹窗：一次列出所有拿不准的图，左边缩略图、右边选项 */
 function sheetSrcHTML() {
   const rows = unsureShots();
   if (!rows.length) return "";
+  const left = rows.filter(s => !s.picked).length;
   return '<div class="srcask" id="srcAskWrap">' +
-    '<div class="pkhead">这几张图来自哪个应用？</div>' +
-    '<p class="hint" style="margin:2px 0 4px">看不太准的才问。对照图片，点图片下面正确的应用，这张图识别出来的来源会跟着改；不想选就先用我猜的。</p>' +
+    '<div class="pkhead">共 ' + rows.length + ' 张图的来源需要你看一眼' + (left ? '（还有 ' + left + ' 张没选）' : '（都选好了）') + '</div>' +
+    '<p class="hint" style="margin:2px 0 4px">这些图我拿不准是哪个应用，所以一次全列出来，每张都能单独选。对照左边缩略图（点一下放大），点这张图下面正确的应用，这张图的来源会一起改；不想选就点最下面的「先用我猜的」。</p>' +
     rows.map(s => shotRowHTML(s, true)).join("") +
-    '</div><button class="btn" id="srAskDone" style="margin-top:12px">好了</button>';
+    '</div><button class="btn" id="srAskDone" style="margin-top:12px">' + (left ? "先用我猜的 / 稍后再说" : "好了") + '</button>';
 }
 function openSrcAsk() {
   if (!unsureShots().length || !parsed.length) return;
@@ -2528,28 +2606,36 @@ function paintSrcAskSheet() {
   const wrap = $("#srcAskWrap");
   if (!wrap) return;                       /* 弹窗里不是来源确认内容，别动它 */
   if (!unsureShots().length) { closeSheet(); return; }
+  const panel = $("#sheetPanel"), sc = panel ? (panel.scrollTop || 0) : 0;
   $("#sheetPanel").innerHTML = sheetSrcHTML();
   const done = $("#srAskDone"); if (done) done.onclick = closeSheet;
+  if (panel) panel.scrollTop = sc;         /* 选完一张别跳回顶部，方便接着选下一张 */
 }
 function closeSrcAskIfOpen() { if ($("#srcAskWrap")) closeSheet(); }
-function shotApp(ph, app) {
+function shotApp(sid, app) {
   if (!app) return 0;
-  const shot = _ocrShots.find(s => (s.ph || "") === ph);
-  const oldApp = shot ? shot.app : "";
-  const noPh = parsed.every(x => !x._ph);
+  let shot = sid ? _ocrShots.find(s => (s.sid || "") === sid) : null;
+  if (!shot && sid) shot = _ocrShots.find(s => (s.ph || "") === sid);
+  const thisSid = shot ? (shot.sid || "") : (sid || "");
+  const ph = shot ? (shot.ph || "") : (/^图\d+$/.test(sid || "") ? sid : "");
+  const oldApp = shot ? (shot.app || "") : "";
+  const noTag = parsed.every(x => !phsOf(x).length && !sidsOf(x).length);
   let n = 0;
   parsed.forEach(it => {
-    const tags = String(it._ph || "").split("+").map(x => x.trim()).filter(Boolean);
-    /* 单张图时 ph 为空：所有条目都算；多张图按「图N」对；旧条目没记 _ph 且这批只有一张图时也认 */
-    let mine;
-    if (ph) mine = tags.indexOf(ph) >= 0 || (noPh && _ocrShots.length <= 1);
-    else mine = !tags.length;
+    const ss = sidsOf(it), tags = phsOf(it);
+    /* 有 sid 的按 sid 精确对上（前后两批都叫「图1」也不会串）；老条目没 sid 才退回按「图N」对 */
+    let mine = false;
+    if (thisSid && ss.length) mine = ss.indexOf(thisSid) >= 0;
+    else if (ph) mine = tags.indexOf(ph) >= 0 || (noTag && _ocrShots.length <= 1);
+    else mine = !tags.length && !ss.length;
     if (!mine) return;
     it.src = it.src || {};
     if (oldApp && it.src.group === oldApp) it.src.group = app;
     it.src.app = app;
+    it.src.unsure = false;
     it._srcLock = true;
     it.srcManual = true;
+    if (thisSid && !ss.length) it._sid = thisSid;
     if (!it._ph && ph) it._ph = ph;
     n++;
   });
@@ -2557,26 +2643,36 @@ function shotApp(ph, app) {
   paintOcrPick();
   paintSrcAskSheet();
   renderParsed();
-  toast(n ? "已把" + (ph ? "第 " + ph.replace("图", "") + " 张的 " : "") + " " + n + " 条来源改成「" + appShort(app) + "」"
+  const nm = shot && shot.label ? shot.label : (ph ? "第 " + ph.replace("图", "") + " 张" : "这张图");
+  toast(n ? "已把" + nm + "的 " + n + " 条来源改成「" + appShort(app) + "」"
     : "已记为「" + appShort(app) + "」，但没找到这张图对应的条目，可以在识别结果里手动改", 2800);
   return n;
 }
 function handleSrcPick(e) {
+  const z = e.target.closest("[data-pkzoom]");
+  if (z) { const row = z.closest(".pkrow"); if (row) row.classList.toggle("zoomed"); return; }
+  const m = e.target.closest("[data-pkmore]");
+  if (m) {
+    expandedShot = (expandedShot === (m.dataset.pkmore || "")) ? "" : (m.dataset.pkmore || "");
+    paintOcrPick(); paintSrcAskSheet();
+    return;
+  }
   const b = e.target.closest("[data-pkapp],[data-pkother],[data-pksheet]");
   if (!b) return;
   if (b.dataset.pksheet !== undefined) { openSrcAsk(); return; }
   const row = b.closest(".pkrow");
+  const sid = row ? (row.dataset.sid || "") : "";
   const ph = row ? (row.dataset.ph || "") : "";
   let app = b.dataset.pkapp || "";
   if (b.dataset.pkother !== undefined) {
     app = String(prompt("输入应用名称（比如：学习通 / 雨课堂）") || "").trim().slice(0, 12);
     if (!app) return;
   }
-  shotApp(ph, app);
+  shotApp(sid || ph, app);
 }
 $("#ocrPick").addEventListener("click", handleSrcPick);
 /* 弹窗里的选项也走同一套（#sheetPanel 是固定容器，内容换了不用重绑） */
-$("#sheetPanel").addEventListener("click", e => { if (e.target.closest("[data-pkapp],[data-pkother]")) handleSrcPick(e); });
+$("#sheetPanel").addEventListener("click", e => { if (e.target.closest("#srcAskWrap")) handleSrcPick(e); });
 $("#ocrFile").addEventListener("change", async e => {
   const files = Array.from(e.target.files || []);
   e.target.value = "";
@@ -2586,10 +2682,12 @@ $("#ocrFile").addEventListener("change", async e => {
   btn.disabled = true;
   let okN = 0, blankN = 0, failN = 0, addN = 0, dupN = 0, mgN = 0, selfN = 0, lastGuess = null;
   const shots = [];
-  /* 上一批的缩略图地址和确认弹窗清掉 */
-  _ocrShots.forEach(s => { if (s.url) { try { URL.revokeObjectURL(s.url); } catch (err) {} } });
+  /* 上一批已确认/已选过的图清掉；还没确认的留着，跟这批一起问（一次性问多张，不会丢下上一批） */
+  _ocrShots.forEach(s => { if ((s.sure || s.picked) && s.url) { try { URL.revokeObjectURL(s.url); } catch (err) {} } });
+  _ocrShots = _ocrShots.filter(s => !s.sure && !s.picked);
+  _ocrShots.forEach(s => { if (s.label && s.label.indexOf("上次") !== 0) s.label = "上次" + s.label; });
+  expandedShot = "";
   closeSrcAskIfOpen();
-  _ocrShots = [];
   paintOcrPick();
   try {
     for (let i = 0; i < N; i++) {
@@ -2616,18 +2714,19 @@ $("#ocrFile").addEventListener("change", async e => {
       let res = null;
       try { res = await extractList(text); } catch (err) { console.warn(err); failN++; continue; }
       const gs = guessSource(text);
-      const r = appendParsed(res.list, { text, ph, guess: gs });
+      const sid = "s" + (++_shotSeq);
+      const r = appendParsed(res.list, { text, ph, sid, guess: gs });
       addN += r.add; dupN += r.dup; mgN += r.merged;
       /* 来源拿不准 / 没认出来 / 只猜到是聊天 → 记下来，识别完弹窗带图片问你 */
       const sure = !!(gs.app && !/^聊天/.test(gs.app) && gs.appSure);
       let thumb = "";
       try { thumb = URL.createObjectURL(files[i]); } catch (err) { thumb = ""; }
-      shots.push({ ph, app: gs.app || "", sure, top: gs.tops || [], picked: "", url: thumb, text });
+      shots.push({ sid, ph, label: N > 1 ? "第 " + (i + 1) + " 张" : "这张图", app: gs.app || "", sure, top: gs.tops || [], picked: "", url: thumb, text });
       renderParsed();                     /* 每张读完立刻显示，不用等全部跑完 */
     }
-    _ocrShots = shots;
+    _ocrShots = _ocrShots.concat(shots);
     paintOcrPick();
-    openSrcAsk();                         /* 有拿不准的图：直接弹出来让你看图点选 */
+    openSrcAsk();                         /* 有拿不准的图：直接弹出来让你看图点选（一次性列出所有拿不准的） */
     if (N > 1) { const sg = $("#srcGuess"); if (sg) sg.hidden = true; }
     else if (lastGuess) setSrcGuess(guessSource(lastGuess));
     const bits = [];
@@ -2653,7 +2752,7 @@ $("#ocrFile").addEventListener("change", async e => {
 });
 
 /* ================= 版本与更新 ================= */
-const BUILD = "2026-12-14.29";
+const BUILD = "2026-12-14.30";
 (function paintBuild() {
   const el = $("#buildLabel"), vt = $("#verText");
   if (el) el.textContent = "版本 " + BUILD;
