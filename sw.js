@@ -1,5 +1,5 @@
 /* 计划提醒 - Service Worker（离线外壳 + 后续推送预留） */
-const VERSION = "plan-v2";
+const VERSION = "plan-v3";
 const SHELL = ["./index.html", "./parser.js", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png"];
 
 self.addEventListener("install", (e) => {
@@ -30,12 +30,13 @@ self.addEventListener("fetch", (e) => {
     return;
   }
 
+  /* 网络优先：有网时始终拿最新代码，断网回落到缓存 */
   e.respondWith(
-    caches.match(req).then((hit) => hit || fetch(req).then((res) => {
+    fetch(req).then((res) => {
       const copy = res.clone();
       caches.open(VERSION).then((c) => c.put(req, copy));
       return res;
-    }).catch(() => hit))
+    }).catch(() => caches.match(req))
   );
 });
 
