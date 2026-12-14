@@ -480,7 +480,7 @@ const PUBLIC_CONFIG = {
   publishableKey: "wbpk_Vc88S5ERMATNNHo2WaxRRq_onT2fd2w4WF03DgMDfd8LmLJCTHwycXd",
   oauthRelayBaseUrl: "https://www.workbuddy.cn/v2/as/genie-baas/oauth"
 };
-const BUILD = "2026-12-14.35";
+const BUILD = "2026-12-14.36";
 let cloud = null;
 try {
   cloud = WorkBuddyCloud.createWorkBuddyCloud({
@@ -516,6 +516,7 @@ function toast(msg, ms = 2000) {
 const KEY = "plan.v1";             /* 单人模式的本地存储（老版本的数据就留在这里，不受房间影响） */
 let items = [];
 let _snap = {}, _known = {};       /* 本机改动侦测：id → 内容签名；用来知道 save() 时哪几条变了要同步给房间 */
+let _maxAt = 0;                     /* 逻辑时钟：见过的最新同步时间戳（防止手机时钟偏慢时改不动、被旧版本覆盖） */
 function itemSig(it) {
   const c = Object.assign({}, it);
   delete c.syncAt; delete c.syncBy;     /* 同步字段本身不算内容变化，否则会来回触发 */
@@ -531,14 +532,21 @@ function load() {
   if (k) { try { const raw = localStorage.getItem(k); items = raw ? JSON.parse(raw) : []; } catch (e) { items = []; } }
   if (!Array.isArray(items)) items = [];
   _snap = {}; _known = {};
-  items.forEach(it => { if (it && it.id) { _snap[it.id] = itemSig(it); _known[it.id] = 1; } });
+  _maxAt = 0;
+  items.forEach(it => {
+    if (!it || !it.id) return;
+    _snap[it.id] = itemSig(it); _known[it.id] = 1;
+    _maxAt = Math.max(_maxAt, Number(it.syncAt) || Number(it.updatedAt) || Number(it.createdAt) || 0);
+  });
   loadTombs();
+  Object.keys(tombs).forEach(id => { _maxAt = Math.max(_maxAt, Number(tombs[id]) || 0); });
 }
 /* save(opts)：保存到当前模式自己的存储；只有在「多人编辑 + 已加入房间」时才把改动发到房间。
    opts.remote = true 时只落盘、不回传（应用舍友的改动时用，避免自己又推回去） */
 function save(opts) {
   opts = opts || {};
-  const now = Date.now();
+  /* 本机时钟可能比别的手机慢：只要见过更大的时间戳，就用「见过最大值 + 1」，保证后改的能赢、不被旧版本盖掉 */
+  const now = Math.max(Date.now(), (_maxAt || 0) + 1);
   const inRoomNow = cfg.mode === "room" && inRoom();
   const changed = [], gone = [], seen = {};
   items.forEach(it => {
@@ -546,7 +554,7 @@ function save(opts) {
     seen[it.id] = 1;
     const sig = itemSig(it);
     if (_snap[it.id] !== sig || !_known[it.id]) {
-      if (!opts.remote && inRoomNow) { it.syncAt = now; it.syncBy = meName(); }
+      if (!opts.remote && inRoomNow) { it.syncAt = now; it.syncBy = meName(); _maxAt = Math.max(_maxAt, now); }
       _snap[it.id] = itemSig(it);
       if (!opts.remote && inRoomNow) changed.push(it);
     }
@@ -554,7 +562,7 @@ function save(opts) {
   Object.keys(_known).forEach(id => {
     if (seen[id]) return;
     delete _known[id]; delete _snap[id];
-    if (!opts.remote && inRoomNow) { tombs[id] = Math.max(Number(tombs[id]) || 0, now); gone.push(id); }
+    if (!opts.remote && inRoomNow) { tombs[id] = Math.max(Number(tombs[id]) || 0, now); _maxAt = Math.max(_maxAt, now); gone.push(id); }
   });
   Object.keys(seen).forEach(id => { _known[id] = 1; });
   const k = storageKey();
@@ -2500,6 +2508,7 @@ const NTFY = "https://ntfy.sh";
 const NT_REG_TOPIC = "planx-reg";
 const NT_PFX = "planx-";
 const NT_MSG_MAX = 2600;      /* 分片大小（字节）：ntfy 单条消息上限 4KB，中文 3 字节/字，留足余量 */
+const TAB_ID = Math.random().toString(36).slice(2, 10);   /* 每个标签页一个：同一台手机开两个标签页时也能互相收到改动 */
 const TOMB_KEY = "plan_tombs_v1";
 var tombs = {};
 function tombStoreKey() { return (cfg.mode === "room" && inRoom()) ? TOMB_KEY + ":" + cfg.room.code : TOMB_KEY; }
@@ -2527,12 +2536,13 @@ async function roomTopic(code) {
 }
 
 let mq = null, mqReady = false, _wantConf = false, _quietUntil = 0;
-const roomState = { members: {}, byeAt: {}, confAt: 0, lastSync: 0, err: "", gotAny: 0, chunks: {}, lastSnapSeenAt: 0, lastSnapSentAt: 0, rateLimited: false };
+const roomState = { members: {}, byeAt: {}, confAt: 0, lastSync: 0, err: "", gotAny: 0, gotData: 0, chunks: {}, lastSnapSeenAt: 0, lastSnapRecvAt: 0, lastSnapSentAt: 0, rateLimited: false };
 function nowClock() { const d = new Date(); return pad(d.getHours()) + ":" + pad(d.getMinutes()); }
 
 /* ---------- 发消息：350ms 内的多条改动合成一条 + 超大事件自动分片（省 ntfy 免费版的每日条数） ---------- */
 let _outQ = [];         /* [{top, ev}] 待发队列 */
 let _outTimer = null, _outBusy = false, _outRetry = null;
+let _lineMs = 0;        /* 当前正在处理的事件行的服务器时间（ntfy 信封时间，不受手机时钟偏差影响） */
 function ntfyBytes(s) { let n = 0; for (const ch of s) { const c = ch.codePointAt(0); n += c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4; } return n; }
 function chunkStr(s, maxBytes) {
   const out = []; let cur = "", curB = 0;
@@ -2546,7 +2556,14 @@ function chunkStr(s, maxBytes) {
   return out;
 }
 async function ntfyPost(topic, text) {
-  const r = await fetch(NTFY + "/" + topic, { method: "POST", body: text });
+  const ac = new AbortController();
+  const tm = setTimeout(() => { try { ac.abort(); } catch (e) {} }, 15000);
+  let r;
+  try {
+    r = await fetch(NTFY + "/" + topic, { method: "POST", body: text, signal: ac.signal });
+  } catch (e) {
+    throw new Error("同步服务连不上（超时或断网）");
+  } finally { clearTimeout(tm); }
   if (r.status === 429) { roomState.rateLimited = true; const e = new Error("今天的同步消息额度用完了（公共通道每个网络每天 250 条），明天自动恢复；改动已存在本机，恢复后自动补发"); e.rate = true; throw e; }
   if (!r.ok) throw new Error("同步服务返回 " + r.status);
   roomState.rateLimited = false;
@@ -2580,6 +2597,7 @@ function ntfyQueue(ev) {
   const e = Object.assign({}, ev);
   if (!e.dev) e.dev = cfg.room.deviceId;
   if (!e.at) e.at = Date.now();
+  if (!e.tid) e.tid = TAB_ID;
   _outQ.push({ top: cfg.room.topic, ev: e });
   if (!_outTimer) _outTimer = setTimeout(flushOut, 350);
   return true;
@@ -2624,7 +2642,8 @@ function publishSub() {
 function publishConf() {
   if (!inRoomMode()) return false;
   if (!mqReady) { _wantConf = true; return false; }
-  const at = Date.now();
+  const at = Math.max(Date.now(), (_maxAt || 0) + 1);
+  _maxAt = Math.max(_maxAt, at);
   roomState.confAt = at;
   return ntfyQueue({ t: "conf", reminders: remindMinutes(), at: at, by: meName() });
 }
@@ -2663,6 +2682,7 @@ function applyConf(c) {
   const at = Number(c.at) || 0;
   if (at <= roomState.confAt) return;
   roomState.confAt = at;
+  if (at > (_maxAt || 0)) _maxAt = at;
   const set = {};
   REMINDS.forEach(r => { set[r.key] = c.reminders.indexOf(r.min) >= 0; });
   cfg.remind = set; saveCfg(); paintRemind();
@@ -2672,6 +2692,7 @@ function applyRemoteTomb(id, meta) {
   meta = meta || {};
   if (!id) return;
   const t = Number(meta.at) || Date.now();
+  if (t > (_maxAt || 0)) _maxAt = t;
   if (t > (Number(tombs[id]) || 0)) { tombs[id] = t; saveTombs(); }
   const i = items.findIndex(x => x.id === id);
   if (i < 0) return;
@@ -2690,6 +2711,7 @@ function applyRemoteItem(p, meta) {
   meta = meta || {};
   if (!p || !p.id || !p.title) return;
   const remoteAt = Number(p.syncAt) || Number(p.updatedAt) || Number(p.createdAt) || Number(meta.at) || 0;
+  if (remoteAt > (_maxAt || 0)) _maxAt = remoteAt;
   const dev = meta.dev || "";
   const quiet = !!meta.quiet || Date.now() <= _quietUntil;
   p = Object.assign({}, p);
@@ -2717,15 +2739,31 @@ function applyRemoteItem(p, meta) {
 }
 function applySnap(ev) {
   if (!ev) return;
+  roomState.lastSnapRecvAt = Math.max(roomState.lastSnapRecvAt || 0, _lineMs || Date.now());
   roomState.lastSnapSeenAt = Math.max(roomState.lastSnapSeenAt || 0, Number(ev.at) || Date.now());
   let tdirty = false;
-  Object.keys(ev.tombs || {}).forEach(id => { const t = Number(ev.tombs[id]) || 0; if (t > (Number(tombs[id]) || 0)) { tombs[id] = t; tdirty = true; } });
+  Object.keys(ev.tombs || {}).forEach(id => {
+    const t = Number(ev.tombs[id]) || 0;
+    if (t > (_maxAt || 0)) _maxAt = t;
+    if (t > (Number(tombs[id]) || 0)) { tombs[id] = t; tdirty = true; }
+  });
   if (tdirty) saveTombs();
   if (ev.conf && Array.isArray(ev.conf.reminders)) applyConf(Object.assign({}, ev.conf, { dev: ev.dev || "timer" }));
   let dirty = false;
+  /* 离线很久后靠快照恢复：别人在这些天里删掉的条目（快照里有墓碑）要从本机删掉，不能继续留在列表里 */
+  const repub = [];
+  for (let i = items.length - 1; i >= 0; i--) {
+    const it = items[i]; if (!it || !it.id) continue;
+    const tomb = Number(tombs[it.id]) || 0;
+    if (!tomb) continue;
+    const curAt = Number(it.syncAt) || Number(it.updatedAt) || Number(it.createdAt) || 0;
+    if (curAt < tomb) { items.splice(i, 1); dirty = true; }
+    else if (curAt > tomb) repub.push({ id: it.id, at: curAt });
+  }
   (Array.isArray(ev.items) ? ev.items : []).forEach(it => {
     if (!it || !it.id || !it.title) return;
     const remoteAt = Number(it.syncAt) || Number(it.updatedAt) || Number(it.createdAt) || 0;
+    if (remoteAt > (_maxAt || 0)) _maxAt = remoteAt;
     if ((Number(tombs[it.id]) || 0) >= remoteAt && remoteAt > 0) return;
     const i = items.findIndex(x => x.id === it.id);
     if (i < 0) { items.push(Object.assign({}, it)); dirty = true; return; }
@@ -2733,6 +2771,16 @@ function applySnap(ev) {
     if (remoteAt > curAt) { items[i] = Object.assign({}, it); dirty = true; }
   });
   if (dirty) { save({ remote: true }); renderPlan(); }
+  /* 本机这条比快照里的删除墓碑还新：重新发一次，别让旧删除把本机的新修改带走 */
+  const snapFresh = !_lineMs || (Date.now() - _lineMs < 5 * 60e3);
+  repub.forEach(x => {
+    if (!snapFresh) return;
+    const cur = items.find(y => y.id === x.id);
+    if (!cur) return;
+    const curAt = Number(cur.syncAt) || Number(cur.updatedAt) || Number(cur.createdAt) || 0;
+    if (curAt !== x.at) return;          /* 已被快照里更新的版本覆盖，不用再发 */
+    ntfyQueue({ t: "it", d: Object.assign({}, cur), at: curAt, by: cur.syncBy || meName() });
+  });
   Object.keys(ev.members || {}).forEach(id => {
     const m = ev.members[id]; if (!id || !m) return;
     if ((Number(m.seenAt) || 0) <= (Number(roomState.byeAt[id]) || 0)) return;
@@ -2756,11 +2804,13 @@ function collectChunk(ev) {
   handleRemoteEvent(inner);
 }
 function answerHello(ev) {
-  if (!ev || Date.now() - (Number(ev.at) || 0) > 25000) return;
-  if (Date.now() - (roomState.lastSnapSentAt || 0) < 15000) return;
+  if (!ev) return;
+  /* 用 ntfy 信封时间判断「这是不是刚刚进来的 hello」：手机时钟偏快/偏慢都不会误判，历史回放的旧 hello 也不会触发 */
+  const rt = _lineMs || Number(ev.at) || 0;
+  if (!rt || Date.now() - rt > 25000) return;
   setTimeout(() => {
     if (!inRoomMode() || !mqReady) return;
-    if ((roomState.lastSnapSeenAt || 0) > (Number(ev.at) || 0)) return;   /* 已经有别人（或定时器）回应过了 */
+    if ((roomState.lastSnapRecvAt || 0) >= rt) return;   /* 已经有别人（或定时器）回应过了 */
     if (items.length) postLocalSnap();
   }, 500 + Math.floor(Math.random() * 1500));
 }
@@ -2769,7 +2819,9 @@ function handleRemoteEvent(ev) {
   if (ev.t === "batch" && Array.isArray(ev.evs)) { ev.evs.forEach(handleRemoteEvent); return; }
   if (ev.t === "chunk") { collectChunk(ev); return; }
   if (ev.t !== "hello") roomState.gotAny = (roomState.gotAny || 0) + 1;
-  if (ev.dev && ev.dev === cfg.room.deviceId) return;      /* 自己发出去又回放回来的：不再处理一遍 */
+  /* 回放/实时里已经有计划、提醒点或快照（自己的历史也算）→ 说明服务器上有内容，不用再发 hello 求快照 */
+  if (ev.t === "it" || ev.t === "del" || ev.t === "conf" || ev.t === "snap") roomState.gotData = (roomState.gotData || 0) + 1;
+  if (ev.dev && ev.dev === cfg.room.deviceId && (!ev.tid || ev.tid === TAB_ID)) return;   /* 自己这个标签页发出去又回放回来的：不再处理一遍（同手机另一个标签页的照常处理） */
   if (ev.t === "it" && ev.d) { touchMember(ev.dev, ev.by, ev.at); applyRemoteItem(ev.d, { dev: ev.dev || "", by: ev.by || "", at: ev.at || 0 }); return; }
   if (ev.t === "del" && ev.id) { touchMember(ev.dev, ev.by, ev.at); applyRemoteTomb(ev.id, { at: ev.at || 0, by: ev.by || "", dev: ev.dev || "" }); return; }
   if (ev.t === "conf") { touchMember(ev.dev, ev.by, ev.at); applyConf(ev); return; }
@@ -2791,7 +2843,8 @@ function handleNtfyLine(line) {
   let j = null; try { j = JSON.parse(line); } catch (e) { return; }
   if (!j || j.event !== "message" || typeof j.message !== "string") return;   /* open / keepalive 等忽略 */
   let ev = null; try { ev = JSON.parse(j.message); } catch (e) { return; }
-  handleRemoteEvent(ev);
+  _lineMs = (Number(j.time) || 0) * 1000;     /* 服务器收到这条消息的时间（不受手机时钟偏差影响） */
+  try { handleRemoteEvent(ev); } finally { _lineMs = 0; }
 }
 function roomDisconnect() {
   mqReady = false;
@@ -2805,7 +2858,7 @@ function scheduleReconnect(topic, ms) {
 /* 连上同步服务：一条长连接读房间事件流（先回放最近 12 小时的历史，再实时推送新事件） */
 function roomConnect() {
   roomDisconnect();
-  roomState.members = {}; roomState.byeAt = {}; roomState.confAt = 0; roomState.err = ""; roomState.gotAny = 0; roomState.chunks = {}; roomState.lastSnapSeenAt = 0;
+  roomState.members = {}; roomState.byeAt = {}; roomState.confAt = 0; roomState.err = ""; roomState.gotAny = 0; roomState.gotData = 0; roomState.chunks = {}; roomState.lastSnapSeenAt = 0; roomState.lastSnapRecvAt = 0;
   if (!inRoomMode()) { paintRoom(); paintPush(); return; }   /* 单人模式 / 还没加入房间：不连服务器，本机计划不上传 */
   if (!cfg.room.topic) {      /* 老数据 / 刚升级：先算出房间的同步主题 */
     roomTopic(cfg.room.code).then(t => { cfg.room.topic = t; saveCfg(); if (inRoomMode() && cfg.room.topic === t) roomConnect(); })
@@ -2852,7 +2905,8 @@ function roomConnect() {
   /* 看门狗：超过 80 秒没收到任何数据（ntfy 会定时发 keepalive）就当断线，重连 */
   const wd = setInterval(() => {
     if (mq !== conn) { clearInterval(wd); return; }
-    if (Date.now() - conn.aliveAt > 80000) {
+    const idle = Date.now() - conn.aliveAt;
+    if ((!mqReady && idle > 20000) || idle > 80000) {
       clearInterval(wd);
       try { ac.abort(); } catch (e) {}
       mqReady = false; mq = null; paintRoom();
@@ -2870,12 +2924,17 @@ function onRoomOnline(conn) {
     else currentSub().then(s => { if (s) { cfg.sub = s.toJSON ? s.toJSON() : s; saveCfg(); publishSub(); } }).catch(() => {});
   }
   if (_wantConf) { _wantConf = false; publishConf(); }
-  ntfyQueue({ t: "hello", dev: cfg.room.deviceId, name: meName(), at: Date.now() });
   flushOut();       /* 断网期间攒下的改动立刻补发 */
+  /* 回放 1.8 秒后还是没收到任何别人的数据（计划 / 提醒点 / 快照）：才发 hello 请在线的人或定时器补快照。
+     正常情况下历史回放里就有全部内容，不用每条连接都喊一声——省公共通道额度，也不让定时器和大家重复回快照 */
+  setTimeout(() => {
+    if (mq !== conn || !mqReady || !inRoomMode() || cfg.room.topic !== conn.topic) return;
+    if (!roomState.gotData) { ntfyQueue({ t: "hello", dev: cfg.room.deviceId, name: meName(), at: Date.now() }); flushOut(); }
+  }, 1800);
   /* 4 秒后还没收到任何历史/快照，但本机有计划：把本机这份整份发出去（新房间 / 服务器那边过期了） */
   setTimeout(() => {
     if (mq !== conn || !mqReady || !inRoomMode() || cfg.room.topic !== conn.topic) return;
-    if (!roomState.gotAny && items.length) postLocalSnap();
+    if (!roomState.gotData && items.length) postLocalSnap();
     paintRoom();
   }, 4000);
 }
@@ -2884,10 +2943,12 @@ async function regRoom(force) {
   if (!inRoomMode() || !cfg.room.topic) return;
   const t = Date.now();
   if (!force && cfg.room.regAt && cfg.room.regCode === cfg.room.code && t - cfg.room.regAt < 6 * 3600e3) return;
+  const ac = new AbortController();
+  const tm = setTimeout(() => { try { ac.abort(); } catch (e) {} }, 10000);
   try {
-    const r = await fetch(NTFY + "/" + NT_REG_TOPIC, { method: "POST", body: JSON.stringify({ t: "reg", top: cfg.room.topic.slice(NT_PFX.length), at: t }) });
+    const r = await fetch(NTFY + "/" + NT_REG_TOPIC, { method: "POST", body: JSON.stringify({ t: "reg", top: cfg.room.topic.slice(NT_PFX.length), at: t }), signal: ac.signal });
     if (r.ok) { cfg.room.regAt = t; cfg.room.regCode = cfg.room.code; paintRoom(); }
-  } catch (e) {}
+  } catch (e) {} finally { clearTimeout(tm); }
 }
 function roomRefreshProfile() {
   publishMember();
