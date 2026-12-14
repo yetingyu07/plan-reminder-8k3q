@@ -616,13 +616,18 @@ const APP_RULES = [
     strong: ["见面课", "章节测验", "学习进度"], weak: ["课程", "学分"], min: 4, strict: true },
   { app: "慕课", emoji: "🎓", strong: ["慕课", "MOOC", "mooc"], weak: ["单元测验", "单元作业", "互评", "测验", "考核"], min: 2 },
   { app: "批改网", emoji: "✍️", lit: ["批改网", "pigai"],
-    strong: ["相似度", "机器评分", "教师评语"], weak: ["作文", "分数"], min: 4, strict: true },
+    strong: ["批改网杯", "批改商城", "名师闪批", "百万同题", "作业号", "周周练", "机器评分", "教师评语", "相似度"],
+    re: [/第\s*\d{4,}\s*号/],
+    weak: ["作文", "汉译英", "翻译", "大赛", "分数", "已截止", "范文"], min: 4, strict: true },
   { app: "钉钉", emoji: "📌", lit: ["钉钉", "dingtalk"], strong: ["DING", "考勤打卡"], weak: ["工作台"], min: 4, strict: true },
   { app: "企业微信", emoji: "🏢", lit: ["企业微信", "企微"], strong: [], weak: [] },
   { app: "腾讯会议", emoji: "🎥", lit: ["腾讯会议", "meeting.tencent"], strong: ["会议号"], weak: ["入会", "共享屏幕"], min: 4, strict: true },
   /* 邮件只看「邮件界面自己才有的东西」：正文里出现一个邮箱地址、或写了「主题 / 附件」，都不算邮件 */
   { app: "邮件", emoji: "📧", strong: ["收件箱", "发件箱", "发件人", "收件人", "抄送", "邮件主题", "qq邮箱", "163邮箱", "126邮箱", "网易邮箱", "outlook", "foxmail", "邮件详情"], weak: ["主题", "附件", "邮箱", "邮件"], min: 3 },
-  { app: "短信", emoji: "✉️", strong: ["iMessage", "短信"], weak: ["信息", "验证码"], min: 3 }
+  { app: "短信", emoji: "✉️", lit: ["iMessage", "信息 · 短信", "信息·短信"],
+    strong: ["原样发送此消息", "短信验证码", "请勿泄露", "退订"],
+    re: [/^\s*10\d{6,12}\b/m],
+    weak: ["短信", "信息", "验证码", "有效期", "口令"], min: 3, strict: true }
 ];
 function guessApp(text) {
   const raw = String(text || "");
@@ -635,6 +640,7 @@ function guessApp(text) {
     for (const k of (r.lit || [])) { const i = hay.indexOf(k); if (i >= 0) { score += 10; hard = true; if (i < first) first = i; } }
     for (const k of (r.strong || [])) { const i = hay.indexOf(k); if (i >= 0) { score += 3; hard = true; if (i < first) first = i; } }
     for (const k of (r.weak || [])) { const i = hay.indexOf(k); if (i >= 0) { score += 1; if (i < first) first = i; } }
+    for (const rx of (r.re || [])) { const m4 = hay.match(rx); if (m4) { score += 3; hard = true; const i = hay.indexOf(m4[0]); if (i >= 0 && i < first) first = i; } }
     if (!score) continue;
     if (r.strict && !hard) continue;      /* 平台类应用必须有硬证据（字面名或专属词），光靠“作业/课件”不算 */
     if (r.min && score < r.min) continue;
@@ -720,6 +726,10 @@ function guessSource(text) {
       const m2 = ln.match(/^\s*(?:\d{1,3}\s+)?(.{2,26}?)\s*[\(（]\s*\d{1,4}\s*[\)）]\s*$/);
       if (m2 && !/^\d+$/.test(m2[1])) { out.group = m2[1].trim().slice(0, 24); break; }
     }
+  }
+  if (!out.group && ga.app === "短信") {
+    const m5 = raw.match(/【([^】\n]{2,16})】/);   /* 【南通大学】验证码… → 群/平台记“南通大学” */
+    if (m5) out.group = m5[1].trim();
   }
   if (!out.group && ga.app && !/^(邮件|短信)$/.test(ga.app)) out.group = ga.app;
   /* 发送人：行首「昵称：」，或 QQ 群那种「管理员 群名片」，排除时间、平台名、字段名 */
@@ -2316,7 +2326,7 @@ $("#ocrFile").addEventListener("change", async e => {
 });
 
 /* ================= 版本与更新 ================= */
-const BUILD = "2026-12-14.23";
+const BUILD = "2026-12-14.24";
 (function paintBuild() {
   const el = $("#buildLabel"), vt = $("#verText");
   if (el) el.textContent = "版本 " + BUILD;
