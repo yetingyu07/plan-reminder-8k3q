@@ -174,6 +174,12 @@ nav.tabbar svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width
 .dupcmp .dch{font-size:10.5px;color:var(--muted);margin-bottom:3px}
 .dupcmp b{font-size:13.5px;word-break:break-all}
 .dupcmp .pm{font-size:11px;color:var(--muted);margin-top:3px;word-break:break-all}
+/* 差异高亮：蓝色=这次识别到的，橙色=计划里原有的，相同部分不上色 */
+.dA{font-style:normal;background:#dbeafe;color:#1d4ed8;border-radius:4px;padding:0 2px;font-weight:600}
+.dB{font-style:normal;background:#fde8d0;color:#b45309;border-radius:4px;padding:0 2px}
+.cmplegend{display:flex;gap:10px;flex-wrap:wrap;font-size:11px;color:var(--muted);margin:6px 0 2px}
+.cmplegend span{display:inline-flex;align-items:center;gap:4px}
+.cmplegend em{font-style:normal;border-radius:4px;padding:0 4px}
 .picker{max-height:50vh;overflow:auto;margin-top:9px;-webkit-overflow-scrolling:touch}
 .picker .prow{display:block;width:100%;text-align:left;background:#fff;border:1px solid var(--line);border-radius:10px;padding:9px 11px;margin-bottom:7px}
 .picker .prow:active{background:#f0f4f9}
@@ -1196,7 +1202,58 @@ function diffList(oldIt, np) {
   if (normTitle(np.title) !== normTitle(oldIt.title)) out.push("事项名改为「" + np.title + "」");
   return out;
 }
-/* 名字合并：谁的更具体留谁；只差“改期/调整”这类词时保留原来的叫法 */
+/* ===== 差异高亮：一眼看出两条到底哪里不一样 ===== */
+/* 最长公共子序列：找出两段文字里“一样的那几个字”，剩下的就是不一样的部分 */
+function lcsKeep(a, b) {
+  const A = Array.from(a), B = Array.from(b), n = A.length, m = B.length;
+  const keepA = new Array(n).fill(false), keepB = new Array(m).fill(false);
+  if (!n || !m) return [keepA, keepB];
+  const dp = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
+  for (let i = n - 1; i >= 0; i--)
+    for (let j = m - 1; j >= 0; j--)
+      dp[i][j] = A[i] === B[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+  let i = 0, j = 0;
+  while (i < n && j < m) {
+    if (A[i] === B[j]) { keepA[i] = keepB[j] = true; i++; j++; }
+    else if (dp[i + 1][j] >= dp[i][j + 1]) i++; else j++;
+  }
+  return [keepA, keepB];
+}
+/* 返回 {old, now, same}：不一样的字用色块标出来（old 橙、now 蓝），一样的字原样 */
+function markPair(oldT, newT) {
+  const a = String(oldT == null ? "" : oldT), b = String(newT == null ? "" : newT);
+  if (a === b) return { old: esc(a), now: esc(b), same: true };
+  if (!a || !b) return { old: a ? esc(a) : '<i class="dB">（没有）</i>', now: b ? esc(b) : '<i class="dB">（没有）</i>', same: false };
+  const [ka, kb] = lcsKeep(a, b);
+  /* 连续不同的字符合成一个色块，避免一个字一个色块看着碎 */
+  const wrap = (s, keep, cls) => {
+    const arr = Array.from(s);
+    let out = "", buf = "";
+    const flush = () => { if (buf) { out += '<i class="' + cls + '">' + buf + '</i>'; buf = ""; } };
+    for (let i = 0; i < arr.length; i++) {
+      if (keep[i]) { flush(); out += esc(arr[i]); }
+      else buf += esc(arr[i]);
+    }
+    flush();
+    return out;
+  };
+  return { old: wrap(a, ka, "dB"), now: wrap(b, kb, "dA"), same: false };
+}
+/* 把「旧 → 新」这种差异句子染色，顺带把「地点 」这类前缀留成普通灰字 */
+function colorDiffLine(s) {
+  const str = String(s == null ? "" : s);
+  const i = str.indexOf(" → ");
+  if (i < 0) return esc(str);
+  const a = str.slice(0, i), b = str.slice(i + 3);
+  const pm = a.match(/^(地点|事项名|事项|备注|时间)\s*/);
+  const pre = pm ? pm[1] + " " : "";
+  const aa = pm ? a.slice(pm[0].length) : a;
+  const bb = b.replace(/^(地点|事项名|事项|备注|时间)\s*/, "");
+  const d = markPair(aa, bb);
+  return esc(pre) + d.old + ' <span style="color:#98a1aa">→</span> ' + d.now;
+}
+const DIFF_LEGEND = '<div class="cmplegend"><span><em class="dB">计划里原有的</em></span><span><em class="dA">这次识别到的</em></span><span>未上色＝两边一样</span></div>';
+
 function mergeTitle(oldT, newT) {
   const a = normTitle(stripUpd(oldT)), b = normTitle(stripUpd(newT));
   if (!b) return oldT;
@@ -1272,17 +1329,16 @@ function currentGuess() {
   if (t !== _guessText) { _guessText = t; _guessVal = guessSource(t); }
   return _guessVal;
 }
-/* 跟保存时一致：AI 给了就用 AI 的，缺的用整段原文里猜到的补 */
+/* 每条只认「它自己那张图」的原文，绝不拿输入框里多张图合并后的全文去猜
+   —— 否则同时导慕课 + QQ 群，QQ 的事项会被标成「中国大学MOOC · 团支书群」这种混合来源 */
 function mergedSrc(p) {
   const s = (p && p.src) || {};
-  /* 一次识别多张图时，来源是每张图各自的，不能拿输入框里合并后的全文去猜 */
-  if (p && p._srcLock) return { app: s.app || "", group: s.group || "", sender: s.sender || "", postedAt: s.postedAt || "" };
-  const g = currentGuess();
+  const mine = (p && p.raw) ? guessSource(p.raw) : { app: "", group: "", sender: "", postedAt: "" };
   return {
-    app: s.app || g.app || "",
-    group: s.group || g.group || "",
-    sender: s.sender || g.sender || "",
-    postedAt: s.postedAt || g.postedAt || ""
+    app: s.app || mine.app || "",
+    group: s.group || mine.group || "",
+    sender: s.sender || mine.sender || "",
+    postedAt: s.postedAt || mine.postedAt || ""
   };
 }
 function candOf(e) {
@@ -1320,7 +1376,7 @@ function renderParsed() {
       const head = identical
         ? "和计划里的「<b>" + esc(same.it.title) + "</b>」完全一样（来源相同：" + esc(srcLabel(same.it.src)) + "）。"
         : "疑似和计划里的「<b>" + esc(same.it.title) + "</b>」是同一件事（来源相同：" + esc(srcLabel(same.it.src)) + "）：";
-      const body = same.changes.length ? same.changes.map(c => "· " + esc(c)).join("<br>") : "";
+      const body = same.changes.length ? same.changes.map(c => "· " + colorDiffLine(c)).join("<br>") : "";
       const opts = identical
         ? actBtn(i, "skip", "不加入（默认）", "neutral", act || "skip", same.it.id) + actBtn(i, "new", "还是加一条", "warn", act, same.it.id)
         : actBtn(i, "update", "更新原来那条", "", act, same.it.id) + actBtn(i, "new", "另加一条新的", "warn", act, same.it.id) + actBtn(i, "skip", "不加入", "neutral", act, same.it.id);
@@ -1331,7 +1387,7 @@ function renderParsed() {
         + '<div class="updopt">' + actBtn(i, "update", "还是更新那条", "", act, other.it.id) + actBtn(i, "new", "直接新增（默认）", "neutral", act || "new", other.it.id) + '</div></div>';
     } else if (e._tgtId) {
       const t = items.find(x => x.id === e._tgtId);
-      if (t) box = '<div class="updbox">你指定了更新计划里的「<b>' + esc(t.title) + '</b>」（' + esc(fmtWhen(t)) + '）。' + (diffList(t, e).length ? "<br>" + diffList(t, e).map(c => "· " + esc(c)).join("<br>") : "") + '</div>';
+      if (t) box = '<div class="updbox">你指定了更新计划里的「<b>' + esc(t.title) + '</b>」（' + esc(fmtWhen(t)) + '）。' + (diffList(t, e).length ? "<br>" + diffList(t, e).map(c => "· " + colorDiffLine(c)).join("<br>") : "") + '</div>';
     }
     return `
     <div class="evt${identical && !act ? " dup" : (same ? " upd" : "")}" data-i="${i}">
@@ -1410,16 +1466,20 @@ let askAll = "";
 function askDup(p, tgt, changes) {
   return new Promise(resolve => {
     const mg = mergeFields(tgt, p);
+    /* 两边不一样的字用颜色标出来 */
+    const mt = markPair(tgt.title, p.title), mw = markPair(fmtWhen(tgt), fmtWhen(p));
+    const ml = markPair(tgt.location || "没有地点", p.location || "没提地点");
     $("#sheetPanel").innerHTML = `
       <h3>这条和计划里的一条很像</h3>
-      <p class="hint" style="margin:-2px 2px 8px">事项名和来源都对上了。要说这是<b>同一件事</b>（改期 / 换地点 / 补充要求）吗？选「更新」会把信息并进原来那条、替换旧内容，不会多出一条。</p>
+      <p class="hint" style="margin:-2px 2px 8px">事项名和来源都对上了。要说这是<b>同一件事</b>（改期 / 换地点 / 补充要求）吗？选「更新」会把信息并进原来那条、替换旧内容，不会多出一条。<b>下面上色的字就是两边的不同之处。</b></p>
       <div class="dupcmp">
-        <div><div class="dch">这次识别到的</div><b>${esc(p.title)}</b><div class="pm">${esc(fmtWhen(p))}</div><div class="pm">${p.location ? esc(p.location) : "没提地点"} · ${esc(srcLabel(p.src))}</div></div>
-        <div class="old"><div class="dch">计划里已有的</div><b>${esc(tgt.title)}</b><div class="pm">${esc(fmtWhen(tgt))}</div><div class="pm">${tgt.location ? esc(tgt.location) : "没有地点"} · ${esc(srcLabel(tgt.src))}</div></div>
+        <div><div class="dch">这次识别到的</div><b>${mt.now}</b><div class="pm">${mw.now}</div><div class="pm">${ml.now} · ${esc(srcLabel(p.src))}</div></div>
+        <div class="old"><div class="dch">计划里已有的</div><b>${mt.old}</b><div class="pm">${mw.old}</div><div class="pm">${ml.old} · ${esc(srcLabel(tgt.src))}</div></div>
       </div>
+      ${DIFF_LEGEND}
       <div class="mgprev"><div class="dch">更新后会是这一条</div><b>${esc(mg.title)}</b><div class="pm">${esc(fmtWhen(mg))}${mg.location ? " · " + esc(mg.location) : ""}</div>${mg.note ? '<div class="pm">' + esc(mg.note) + '</div>' : ""}</div>
       ${changes.length
-        ? '<div class="updbox">' + changes.map(c => "· " + esc(c)).join("<br>") + '</div>'
+        ? '<div class="updbox">' + changes.map(c => "· " + colorDiffLine(c)).join("<br>") + '</div>'
         : '<div class="updbox">两边内容完全一样，选「更新」只会重新记一次来源。</div>'}
       <label class="chip" style="margin-top:10px;display:inline-flex"><input type="checkbox" id="askAllChk"> 剩下的疑似重复都按这次的选择处理</label>
       <button class="btn" id="askUpd" style="margin-top:10px">更新计划里那条</button>
@@ -1590,16 +1650,19 @@ function showDupAsk(np, tgt, changes, note, val) {
   const old = document.getElementById("dupAsk");
   if (old) old.remove();
   const mg = mergeFields(tgt, np);
+  const mt = markPair(tgt.title, np.title), mw = markPair(fmtWhen(tgt), fmtWhen(np));
+  const ml = markPair(tgt.location || "没有地点", np.location || "没填地点");
   const box = document.createElement("div");
   box.id = "dupAsk";
   box.className = "updbox dupask";
   box.innerHTML = '<b>计划里已经有一条很像的</b>'
     + '<div class="dupcmp" style="margin:7px 0 0">'
-    + '<div><div class="dch">这次要填的</div><b>' + esc(np.title) + '</b><div class="pm">' + esc(fmtWhen(np)) + '</div><div class="pm">' + (np.location ? esc(np.location) : "没填地点") + ' · ' + esc(srcLabel(np.src)) + '</div></div>'
-    + '<div class="old"><div class="dch">计划里已有的</div><b>' + esc(tgt.title) + '</b><div class="pm">' + esc(fmtWhen(tgt)) + '</div><div class="pm">' + (tgt.location ? esc(tgt.location) : "没有地点") + ' · ' + esc(srcLabel(tgt.src)) + '</div></div>'
+    + '<div><div class="dch">这次要填的</div><b>' + mt.now + '</b><div class="pm">' + mw.now + '</div><div class="pm">' + ml.now + ' · ' + esc(srcLabel(np.src)) + '</div></div>'
+    + '<div class="old"><div class="dch">计划里已有的</div><b>' + mt.old + '</b><div class="pm">' + mw.old + '</div><div class="pm">' + ml.old + ' · ' + esc(srcLabel(tgt.src)) + '</div></div>'
     + '</div>'
+    + DIFF_LEGEND
     + '<div class="mgprev"><div class="dch">更新后会是这一条</div><b>' + esc(mg.title) + '</b><div class="pm">' + esc(fmtWhen(mg)) + (mg.location ? " · " + esc(mg.location) : "") + '</div>' + (mg.note ? '<div class="pm">' + esc(mg.note) + '</div>' : "") + '</div>'
-    + (changes.length ? '<div style="margin-top:7px">' + changes.map(c => "· " + esc(c)).join("<br>") + '</div>' : '<div style="margin-top:7px">两边内容完全一样，再加就是重复了。</div>')
+    + (changes.length ? '<div style="margin-top:7px">' + changes.map(c => "· " + colorDiffLine(c)).join("<br>") + '</div>' : '<div style="margin-top:7px">两边内容完全一样，再加就是重复了。</div>')
     + (note ? '<div class="pm" style="margin-top:5px;color:#8a6d00">' + esc(note) + '</div>' : "")
     + '<div class="updopt">'
     + '<button data-d="update"' + (changes.length ? ' class="on"' : "") + '>更新那条</button>'
@@ -2239,9 +2302,11 @@ function appendParsed(list, meta) {
   let dup = 0, merged = 0;
   for (const e of list) {
     const s0 = e.src || {};
+    /* 来源以「这张图自己的原文」算出来的为准；AI 给的只做兜底，避免多张图之间串来源 */
+    const app = g.appSure ? (g.app || s0.app) : (s0.app || g.app);
     e.src = {
-      app: s0.app || g.app || "", group: s0.group || g.group || "",
-      sender: s0.sender || g.sender || "", postedAt: s0.postedAt || g.postedAt || ""
+      app: app || "", group: g.group || s0.group || "",
+      sender: g.sender || s0.sender || "", postedAt: g.postedAt || s0.postedAt || ""
     };
     e.raw = meta.text;
     e._srcLock = true;      /* 来源按这张图自己算，不跟输入框里的合并全文混 */
@@ -2309,7 +2374,7 @@ $("#ocrFile").addEventListener("change", async e => {
   const btn = $("#ocrBtn"), old = btn.textContent;
   const N = files.length;
   btn.disabled = true;
-  let okN = 0, blankN = 0, failN = 0, addN = 0, dupN = 0, mgN = 0, lastGuess = null;
+  let okN = 0, blankN = 0, failN = 0, addN = 0, dupN = 0, mgN = 0, selfN = 0, lastGuess = null;
   const uncertain = [];
   paintOcrPick(null);
   try {
@@ -2325,6 +2390,8 @@ $("#ocrFile").addEventListener("change", async e => {
         console.warn(err); failN++; continue;
       }
       if (!text) { blankN++; continue; }
+      /* 这张是 App 自己的界面截图（把结果截图又发回来识别），会读出“中国大学MOOC · 团支书群”这种假来源，直接跳过 */
+      if (/计划提醒[\s\S]{0,160}?版本\s*20\d\d|全部加入计划|批量删除|从图片识别（可多选）/.test(text)) { selfN++; continue; }
       okN++;
       const box = $("#pasteBox");
       box.value = box.value.trim() ? box.value.trim() + "\n\n" + text : text;
@@ -2347,6 +2414,7 @@ $("#ocrFile").addEventListener("change", async e => {
     if (mgN) bits.push("合并 " + mgN + " 处");
     if (dupN) bits.push("跳过重复 " + dupN + " 条");
     if (blankN) bits.push(blankN + " 张没读出字");
+    if (selfN) bits.push("跳过 " + selfN + " 张本 App 的截图");
     if (failN) bits.push(failN + " 张失败");
     if (!addN) {
       ocrSay(N > 1 ? "这几张没提取出新事项" + (bits.length ? "（" + bits.join("，") + "）" : "") + "，换清楚的截图再试" : "这张图里没读出可识别的事项，换张清楚的截图试试", true);
@@ -2364,7 +2432,7 @@ $("#ocrFile").addEventListener("change", async e => {
 });
 
 /* ================= 版本与更新 ================= */
-const BUILD = "2026-12-14.25";
+const BUILD = "2026-12-14.26";
 (function paintBuild() {
   const el = $("#buildLabel"), vt = $("#verText");
   if (el) el.textContent = "版本 " + BUILD;
