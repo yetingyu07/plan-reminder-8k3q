@@ -31,6 +31,7 @@ const DEAD_DAYS = 30;       // 失效订阅保留天数
 const SNAP_MS = 6 * 3600e3; // 快照最长多久刷新一次（ntfy 消息 12 小时过期，留足余量）
 const SNAP_MIN_GAP = 15 * 60e3; // 状态变化时写快照的最小间隔
 const HELLO_GAP = 2 * 60e3; // 有新设备进来时写快照的最小间隔
+const TEST_MAX_AGE = 2 * 3600e3;  // 测试推送请求只在 2 小时内有效（太久以前的旧请求不再半夜补推）
 const MSG_BYTES = 3900;     // 单条消息上限（ntfy 是 4KB，留点余量）
 const CHUNK_BYTES = 2600;   // 分片大小
 const TOP_RE = /^[0-9a-f]{24}$/;   // 房间 top：房间号 SHA-256 的前 24 位十六进制（v32 旧房间的 6 位编号不符合，会被当过期数据清掉）
@@ -182,6 +183,9 @@ const state = readJSON(STATE, {});
 if (!state.sent) state.sent = {};
 if (!state.rooms) state.rooms = {};
 if (!state.dead) state.dead = {};
+/* 每日心跳：即使没有任何房间，state.json 每天也会变一次 → 工作流每天有一次提交，
+   避免 GitHub 因为仓库 60 天无活动自动停掉定时任务（那样到点推送就全停了） */
+state.lastRunDate = new Date(now + 8 * 3600e3).toISOString().slice(0, 10);
 
 const dbBkRooms = {};      /* top → { items:{id:data}, subs:{dev:{…}}, conf } */
 let dbOk = !SKIP_DB;
@@ -419,6 +423,11 @@ for (const [top, room] of Object.entries(merged)) {
     if (!test || !test.id) continue;
     const key = `${top}|test|${test.id}`;
     if (state.sent[key]) continue;
+    const testAt = Number(test.at) || 0;
+    if (testAt && now - testAt > TEST_MAX_AGE) {   /* 过期测试请求：只标已处理，不补推（不然几小时前点过的测试会突然弹出来） */
+      if (!DRY) state.sent[key] = now;
+      continue;
+    }
     jobs.push({
       top, key,
       title: "测试推送 ✅",
