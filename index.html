@@ -62,6 +62,11 @@ section[hidden]{display:none}
 .meta .tag{background:var(--accent-soft);color:var(--accent);border-radius:6px;padding:1px 6px;font-size:11px}
 .meta .tag.deadline{background:#fff4e5;color:#b26a00}
 .meta .tag.past{background:#fdecec;color:var(--danger)}
+.srcdot{color:var(--muted);font-weight:400;margin-left:4px;font-size:17px;line-height:1}
+.srcbox{margin-top:8px;background:#f7f8fa;border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.srcline{font-size:11.5px;color:var(--accent);font-weight:600}
+.srcnote{font-size:12px;color:var(--text);margin-top:4px}
+.srcraw{font-size:11.5px;color:var(--muted);margin-top:6px;white-space:pre-wrap;word-break:break-word;max-height:220px;overflow:auto;line-height:1.55}
 .tools{display:flex;gap:6px;align-items:center}
 .icon-btn{border:0;background:#f1f3f7;color:var(--muted);width:30px;height:30px;border-radius:9px;font-size:15px;display:grid;place-items:center}
 .icon-btn:active{transform:scale(.94)}
@@ -140,6 +145,11 @@ nav.tabbar svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width
         <button class="btn ghost" id="manualBtn">手动添加</button>
       </div>
       <p class="hint" style="margin:10px 2px 0">AI 会自动识别时间、地点、截止要求；识别完记得核对一下日期。</p>
+    </div>
+    <div class="card">
+      <div class="group-title" style="margin-top:0"><b>截图里的通知怎么弄进来</b></div>
+      <p class="hint">iPhone 自带文字识别，不用装别的：打开「照片」点开截图 → 手指长按画面里的文字 → 全选 → 拷贝 → 回到这里点「读剪贴板」。群名、发消息的人、发送时间会一起读到，识别完自动收进「来源」，列表里平时不显示，点一下那条才展开。</p>
+      <p class="hint" style="margin-top:6px">想连复制都省掉：设置页最下面有「截图一键识别（快捷指令）」，装一次，以后在相册里分享截图就直接跳到这里并自动识别。</p>
     </div>
     <div id="parsedWrap" hidden>
       <div class="group-title"><b>识别结果（可直接修改）</b><span id="parsedCount"></span></div>
@@ -223,6 +233,19 @@ nav.tabbar svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width
     <div class="card">
       <div class="group-title" style="margin-top:0"><b>添加到主屏幕</b></div>
       <p class="hint">iPhone 用 Safari 打开本页 → 点底部“分享” → “添加到主屏幕”。之后从桌面图标进入，和 App 一样全屏使用。</p>
+    </div>
+
+    <div class="card">
+      <div class="group-title" style="margin-top:0"><b>截图一键识别（快捷指令）</b></div>
+      <p class="hint">做一次，以后在相册里把截图分享给它，就自动跳到本页并识别出事项。全程用 iPhone 自带的文字识别，不上传图片。</p>
+      <p class="hint" style="margin-top:8px"><b>步骤</b>（在「快捷指令」App 里新建）：</p>
+      <p class="hint" style="margin-top:4px">1. 新建快捷指令，点右上角「⋯」→ 打开「在共享表单中显示」，接收类型只留「图像」。</p>
+      <p class="hint" style="margin-top:2px">2. 加动作「从图像中提取文本」，输入选「快捷指令输入」。</p>
+      <p class="hint" style="margin-top:2px">3. 加动作「URL 编码」，输入选上一步的「提取的文本」。</p>
+      <p class="hint" style="margin-top:2px">4. 加动作「打开 URL」，填：</p>
+      <p class="hint" style="margin-top:2px;word-break:break-all;color:var(--accent)" id="addUrlHint">https://yetingyu07.github.io/plan-reminder-8k3q/?add=</p>
+      <p class="hint" style="margin-top:2px">（把上一步「URL 编码」的结果接在 = 后面）</p>
+      <p class="hint" style="margin-top:6px">用法：相册打开截图 → 分享 → 选这个快捷指令 → 自动打开本页并开始识别。</p>
     </div>
   </section>
 </main>
@@ -379,6 +402,15 @@ function renderPlan() {
   html += sec("之后", groups.future);
   box.innerHTML = html;
 }
+const expanded = new Set();
+function srcLine(it) {
+  const s = it.src || {};
+  const bits = [];
+  if (s.group) bits.push("来自 " + s.group);
+  if (s.sender) bits.push(s.sender + " 发的");
+  if (s.postedAt) bits.push(s.postedAt + " 发布");
+  return bits.join(" · ");
+}
 function cardHTML(it) {
   const past = dayDiff(today(), it.date) < 0 && !it.done;
   const tags = [];
@@ -386,11 +418,19 @@ function cardHTML(it) {
   if (it.isDeadline) tags.push('<span class="tag deadline">截止</span>');
   if (it.date !== today()) tags.push('<span class="tag">' + dLabel(it.date) + '</span>');
   if (past) tags.push('<span class="tag past">已过期</span>');
-  return '<div class="card"><div class="item ' + (it.done ? "done" : "") + '">' +
+  const open = expanded.has(it.id);
+  const src = srcLine(it);
+  const detail = open ? '<div class="srcbox">' +
+    (src ? '<div class="srcline">' + esc(src) + '</div>' : '<div class="srcline">来源未记录</div>') +
+    (it.note ? '<div class="srcnote">备注：' + esc(it.note) + '</div>' : '') +
+    (it.raw ? '<div class="srcraw">' + esc(it.raw) + '</div>' : '') +
+    '</div>' : '';
+  return '<div class="card"><div class="item ' + (it.done ? "done" : "") + '" data-open="' + it.id + '">' +
     '<div class="time ' + (it.time ? "" : "allday") + '">' + (it.time || "全天") + '</div>' +
-    '<div class="body"><div class="title">' + esc(it.title) + '</div>' +
+    '<div class="body"><div class="title">' + esc(it.title) + (src ? '<span class="srcdot">·</span>' : "") + '</div>' +
     (tags.length ? '<div class="meta">' + tags.join("") + '</div>' : "") +
-    (it.note ? '<div class="meta">' + esc(it.note) + '</div>' : "") +
+    (open ? "" : (it.note ? '<div class="meta">' + esc(it.note) + '</div>' : "")) +
+    detail +
     '</div><div class="tools">' +
     '<button class="icon-btn" data-done="' + it.id + '">' + (it.done ? "↺" : "✓") + '</button>' +
     '<button class="icon-btn" data-ics="' + it.id + '" title="加入日历">📅</button>' +
@@ -398,6 +438,33 @@ function cardHTML(it) {
     '</div></div></div>';
 }
 function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+
+/* 从原文里猜「哪个群、谁发的、哪天发的」——猜不到就留空，不编造 */
+function guessSource(text) {
+  const raw = String(text || "");
+  const out = { group: "", sender: "", postedAt: "" };
+  let m = raw.match(/【([^】\n]{2,22}(?:群|班|级|通知群|公告|家长群))】/);
+  if (!m) m = raw.match(/^[^\S\n]*([^\n:：]{2,22}(?:群|班群|班级群|通知群))[\(（]?\d*[\)）]?[^\S\n]*$/m);
+  if (!m) m = raw.match(/(?:群名|群聊|来自)\s*[:：]\s*([^\n:：]{2,22})/);
+  if (m) out.group = m[1].trim();
+  /* 发送人：行首「昵称：」，排除时间、平台名 */
+  const lines = raw.split(/\n/).slice(0, 12);
+  for (const ln of lines) {
+    const g = ln.match(/^\s*([\u4e00-\u9fa5A-Za-z][\u4e00-\u9fa5A-Za-z0-9_\-]{1,10})\s*[:：]\s*\S/);
+    if (!g) continue;
+    const name = g[1];
+    if (/^(\d|课|作业|实验|通知|截止|时间|地点|内容|备注)/.test(name)) continue;
+    out.sender = name;
+    break;
+  }
+  m = raw.match(/(\d{4}\s*[-/年]\s*\d{1,2}\s*[-/月]\s*\d{1,2}\s*日?)\s*(\d{1,2}\s*[:：]\s*\d{2})?/);
+  if (m) out.postedAt = (m[1] + " " + (m[2] || "")).replace(/\s+/g, " ").trim();
+  else {
+    m = raw.match(/(今天|昨天|前天|星期[一二三四五六日天])\s*(\d{1,2}\s*[:：]\s*\d{2})/);
+    if (m) out.postedAt = m[1] + " " + m[2].replace("：", ":");
+  }
+  return out;
+}
 
 /* ================= AI 提取 ================= */
 /* ================= DeepSeek（可选 AI 通道） ================= */
@@ -463,8 +530,9 @@ const SYS = () => `你是日程提取助手。从用户粘贴的群聊消息中�
 5. title 必须是"动宾短语"式概括，像"交实验报告""开班会""拍毕业照""填奖学金申请表"这样，6 到 14 个字；不要照抄原句、不要截断半句话、不要带时间地点、不要带"请/各位/记得"这类词；一句话里有多件事就拆成多条。
 6. note：补充要求（带什么材料、注意事项），没有就空。
 7. 只提取真实存在的事项，不要凭空补充；消息里的问候、表情、与日程无关的闲聊忽略。
+8. source 记录消息来源：group 是群名/课程群（如"机器人251班群"），sender 是发消息的人，postedAt 是这条消息的发布时间（原样，如"12月14日 15:02"）。原文里没有就留空字符串，绝不编造。
 只输出 JSON，格式：
-{"events":[{"title":"","date":"YYYY-MM-DD","time":"HH:MM","location":"","note":"","isDeadline":false}]}
+{"events":[{"title":"","date":"YYYY-MM-DD","time":"HH:MM","location":"","note":"","isDeadline":false,"source":{"group":"","sender":"","postedAt":""}}]}
 没有可提取的事项时输出 {"events":[]}`;
 
 const MODEL_PREF = ["deepseek-v4-flash", "deepseek-v4.1-flash", "glm-5.3-flash", "hy4flash-free", "auto", "default"];
@@ -520,7 +588,12 @@ function extractJSON(s) {
     time: /^\d{1,2}:\d{2}$/.test(e.time || "") ? pad(+e.time.split(":")[0]) + ":" + e.time.split(":")[1] : "",
     location: (e.location || "").toString().slice(0, 40),
     note: (e.note || "").toString().slice(0, 120),
-    isDeadline: !!e.isDeadline
+    isDeadline: !!e.isDeadline,
+    src: {
+      group: ((e.source && e.source.group) || "").toString().slice(0, 30),
+      sender: ((e.source && e.source.sender) || "").toString().slice(0, 20),
+      postedAt: ((e.source && e.source.postedAt) || "").toString().slice(0, 30)
+    }
   }));
 }
 
@@ -643,7 +716,17 @@ $("#aiBtn").addEventListener("click", async () => {
 $("#clearParsedBtn").addEventListener("click", () => { parsed = []; renderParsed(); $("#pasteBox").value = ""; });
 $("#saveAllBtn").addEventListener("click", () => {
   if (!parsed.length) return;
-  parsed.forEach(p => items.push({ ...p, done: false, createdAt: Date.now() }));
+  const rawText = $("#pasteBox").value.trim().slice(0, 1000);
+  const guess = guessSource(rawText);
+  parsed.forEach(p => {
+    const s = p.src || {};
+    const src = {
+      group: s.group || guess.group || "",
+      sender: s.sender || guess.sender || "",
+      postedAt: s.postedAt || guess.postedAt || ""
+    };
+    items.push({ ...p, src, raw: p.raw || rawText, done: false, createdAt: Date.now() });
+  });
   save(); parsed = []; renderParsed(); $("#pasteBox").value = "";
   switchTab("plan"); renderPlan();
   toast("已加入 " + items.length + " 项计划");
@@ -662,6 +745,13 @@ $("#planList").addEventListener("click", e => {
     if (ic) {
       const it = items.find(x => x.id === ic.dataset.ics);
       if (it) exportICS([it], it.title.slice(0, 12) + ".ics");
+      return;
+    }
+    const op = e.target.closest("[data-open]");
+    if (op) {
+      const id = op.dataset.open;
+      if (expanded.has(id)) expanded.delete(id); else expanded.add(id);
+      renderPlan();
     }
   }
 });
