@@ -147,6 +147,8 @@ nav.tabbar svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width
 .evt .dupbadge{float:right;margin-right:10px;font-size:11px;color:#b26a00;background:#fff4e5;border-radius:6px;padding:2px 7px}
 .evt.upd{border-color:#a9c8ea;background:#f4f8fe}
 .evt .updbadge{float:right;margin-right:10px;font-size:11px;color:#2f6ea8;background:#e6f0fb;border-radius:6px;padding:2px 7px}
+.evt .phchip{display:inline-block;margin-bottom:6px;font-size:11px;color:#4a5560;background:#eef1f6;border-radius:6px;padding:2px 7px}
+.evt .phchip b{color:#2f6ea8;font-weight:600}
 .updbox{margin-top:8px;font-size:11.5px;color:#2f6ea8;background:#eaf3fd;border-radius:8px;padding:7px 9px;line-height:1.55}
 .updbox b{color:#1f5b8f}
 .updbox .toNew{display:inline-block;margin-top:6px;margin-left:0;font-size:11.5px;color:#2f6ea8;background:#fff;border:1px solid #bdd7f2;border-radius:8px;padding:3px 9px}
@@ -200,13 +202,13 @@ nav.tabbar svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width
   <section id="tab-add" hidden>
     <div class="card">
       <div class="row2" style="margin-bottom:8px;align-items:center">
-        <span class="hint" style="margin:0;flex:1">截个图选进来，App 自己把字读出来，还会认出是微信 / QQ / 课堂派 / 学习通 / 雨课堂 / 批改网等哪个应用</span>
+        <span class="hint" style="margin:0;flex:1">截个图选进来（可<b>一次选多张</b>），App 自己把字读出来，还会认出是微信 / QQ / 课堂派 / 学习通 / 雨课堂 / 批改网等哪个应用</span>
       </div>
       <div class="row2" style="margin-bottom:10px">
-        <button class="btn ghost" id="ocrBtn">📷 从图片识别</button>
+        <button class="btn ghost" id="ocrBtn">📷 从图片识别（可多选）</button>
         <button class="btn ghost" id="pasteBtn">读剪贴板</button>
       </div>
-      <input type="file" id="ocrFile" accept="image/*" hidden>
+      <input type="file" id="ocrFile" accept="image/*" multiple hidden>
       <p class="hint" id="ocrState" style="margin:-2px 2px 10px" hidden></p>
       <label class="field">
         <span>消息内容（也可以整段粘贴群里的话）</span>
@@ -221,7 +223,8 @@ nav.tabbar svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width
     </div>
     <div class="card">
       <div class="group-title" style="margin-top:0"><b>截图识别是怎么做的</b></div>
-      <p class="hint">点「从图片识别」→ 选截图（或直接拍照）→ App 在本机把文字读出来，还会顺带认出<b>这张截图来自哪个应用</b>（微信 / QQ / 课堂派 / 学习通 / 雨课堂 / 批改网 / 钉钉…），然后自动提取事项。<b>图片不会上传</b>，识别在本机完成，不花钱、不看网络脸色。</p>
+      <p class="hint">点「从图片识别」→ 选截图（<b>可以按住多选，一次选好几张</b>；也能直接拍照）→ App 在本机把文字读出来，一张一张识别，<b>每张的结果会接在后面追加</b>，前几张不会被后面的顶掉；还会顺带认出<b>每张截图来自哪个应用</b>（微信 / QQ / 课堂派 / 学习通 / 雨课堂 / 批改网 / 钉钉…），然后自动提取事项。<b>图片不会上传</b>，识别在本机完成，不花钱、不看网络脸色。</p>
+      <p class="hint" style="margin-top:6px">识别结果里每条左上角会标「图2 · 微信」，一眼能看出这条是从第几张截图读出来的；同一张内容在两页截图里都出现（比如聊天记录上下翻了两屏），只留一条，不会重复。</p>
       <p class="hint" style="margin-top:6px">来源存在计划里：那条卡片下面会有个「📷 微信 · 机器人251班」的小标签，<b>点一下它</b>就展开应用、群名、谁发的、发布时间和原始消息全文；认错了就点展开里的「补充 / 修改来源」自己改。</p>
       <p class="hint" style="margin-top:6px">第一次用要下载约 2MB 的中文识别数据（存在手机上，之后离线也能用）；识别大概 3～10 秒，字太小或很糊的截图可能认错几个字，识别出来的原文会填在输入框里，可以直接改。</p>
     </div>
@@ -581,10 +584,11 @@ function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "
 
 /* 从原文里猜「哪个群、谁发的、哪天发的」——猜不到就留空，不编造 */
 const PLAT_NAMES = ["中国大学MOOC", "超星学习通", "课堂派", "学习通", "雨课堂", "批改网", "智慧树", "知到", "学堂在线", "慕课网", "钉钉", "腾讯会议", "企业微信", "慕课"];
-/* 认出截图来自哪个 App：强特征词权重 3，弱特征词权重 1，同分看谁先出现 */
+/* 认出截图来自哪个 App：强特征词权重 3，弱特征词权重 1，同分看谁先出现
+   min = 至少多少分才算这个 App（邮件/短信这类词太容易在聊天正文里出现，必须够硬才认） */
 const APP_RULES = [
   { app: "微信", emoji: "💬", strong: ["文件传输助手", "订阅号", "朋友圈", "按住 说话", "聊天信息", "微信团队", "服务通知", "群聊的聊天记录", "拍了拍", "转账"], weak: ["微信", "撤回了一条消息", "语音通话", "群公告", "@所有人"] },
-  { app: "QQ", emoji: "🐧", strong: ["厘米秀", "QQ群", "群文件", "看点", "QQ空间", "手机QQ", "QQ邮箱", "我的QQ"], weak: ["QQ", "撤回了一条消息", "群公告", "在线", "群应用"] },
+  { app: "QQ", emoji: "🐧", strong: ["厘米秀", "QQ群", "群文件", "看点", "QQ空间", "手机QQ", "我的QQ", "@全体成员", "群名片", "QQ等级"], weak: ["qq", "@qq.com", "撤回了一条消息", "群公告", "在线", "群应用", "管理员", "群主", "群聊"] },
   { app: "课堂派", emoji: "📚", strong: ["课堂派"], weak: ["考勤", "课件", "讨论区", "题库", "作业"] },
   { app: "学习通", emoji: "📖", strong: ["学习通", "超星"], weak: ["签到", "章节", "考试", "作业"] },
   { app: "雨课堂", emoji: "🌧", strong: ["雨课堂"], weak: ["弹幕", "随堂练习", "扫码签到", "投票"] },
@@ -595,18 +599,23 @@ const APP_RULES = [
   { app: "钉钉", emoji: "📌", strong: ["钉钉", "DING"], weak: ["考勤打卡", "工作台"] },
   { app: "企业微信", emoji: "🏢", strong: ["企业微信", "企微"], weak: [] },
   { app: "腾讯会议", emoji: "🎥", strong: ["腾讯会议", "会议号"], weak: ["入会", "共享屏幕"] },
-  { app: "邮件", emoji: "📧", strong: ["收件箱", "发件人", "QQ邮箱", "163邮箱"], weak: ["主题", "附件"] },
-  { app: "短信", emoji: "✉️", strong: ["iMessage"], weak: ["短信", "信息"] }
+  /* 邮件只看「邮件界面自己才有的东西」：正文里出现一个邮箱地址、或写了「主题 / 附件」，都不算邮件 */
+  { app: "邮件", emoji: "📧", strong: ["收件箱", "发件箱", "发件人", "收件人", "抄送", "邮件主题", "qq邮箱", "163邮箱", "126邮箱", "网易邮箱", "outlook", "foxmail", "邮件详情"], weak: ["主题", "附件", "邮箱", "邮件"], min: 3 },
+  { app: "短信", emoji: "✉️", strong: ["iMessage", "短信"], weak: ["信息", "验证码"], min: 3 }
 ];
 function guessApp(text) {
   const raw = String(text || "");
   if (!raw.trim()) return { app: "", emoji: "📷", sure: false };
+  /* 大小写都试一遍：QQ / qq、QQ邮箱 / qq邮箱、QQ.com */
+  const hay = raw + "\n" + raw.toLowerCase();
   let best = null;
   for (const r of APP_RULES) {
     let score = 0, first = 1e9;
-    for (const k of r.strong) { const i = raw.indexOf(k); if (i >= 0) { score += 3; if (i < first) first = i; } }
-    for (const k of r.weak) { const i = raw.indexOf(k); if (i >= 0) { score += 1; if (i < first) first = i; } }
-    if (score && (!best || score > best.score || (score === best.score && first < best.first))) best = { app: r.app, emoji: r.emoji, score, first };
+    for (const k of r.strong) { const i = hay.indexOf(k); if (i >= 0) { score += 3; if (i < first) first = i; } }
+    for (const k of r.weak) { const i = hay.indexOf(k); if (i >= 0) { score += 1; if (i < first) first = i; } }
+    if (!score) continue;
+    if (r.min && score < r.min) continue;
+    if (!best || score > best.score || (score === best.score && first < best.first)) best = { app: r.app, emoji: r.emoji, score, first };
   }
   if (best) return { app: best.app, emoji: best.emoji, sure: best.score >= 3 };
   /* 没有 App 字样时：群里那种「名称(数字)」+ 时间戳，基本是聊天截图 */
@@ -615,14 +624,18 @@ function guessApp(text) {
   return { app: "", emoji: "📷", sure: false };
 }
 function tidyName(s) {
-  return String(s || "").replace(/[【】\[\]]/g, "").replace(/[\(（]\s*\d+\s*[\)）]\s*$/, "").replace(/\s+/g, "").trim();
+  let t = String(s || "").replace(/[【】\[\]]/g, "").replace(/[\(（]\s*\d+\s*[\)）]\s*$/, "").replace(/\s+/g, "").trim();
+  t = t.replace(/^[<＜‹·•\-—]+/, "");
+  /* 截图左上角的未读数/返回键会被 OCR 粘到群名前面：「1团支书群」→「团支书群」 */
+  t = t.replace(/^\d(?=[\u4e00-\u9fa5]{2,}(?:群|班)$)/, "");
+  return t;
 }
 /* 发布时间：先找“只有时间”的短行（微信截图的时间戳），并跳过截止时间那类句子 */
 function findPosted(raw) {
   const lines = raw.split(/\n/).map(s => s.trim()).filter(Boolean);
   const dateRe = /(\d{4}\s*[-/年]\s*\d{1,2}\s*[-/月]\s*\d{1,2}\s*日?|\d{1,2}\s*[-/月]\s*\d{1,2}\s*日?)\s*(\d{1,2}\s*[:：]\s*\d{2})?/;
   const relRe = /(今天|昨天|前天|星期[一二三四五六日天]|周[一二三四五六日天])\s*(\d{1,2}\s*[:：]\s*\d{2})/;
-  const skip = /截止|到期|之前|前提交|请于|须于|务必于|按时|签到|上课|直播/;
+  const skip = /截止|到期|之前|以前|前提交|前发送|前将|前完成|前发|发送至|发到|发至|提交到|提交给|交到|请于|须于|务必于|按时|签到|上课|直播/;
   const take = m => (m[1] + " " + (m[2] || "")).replace(/：/g, ":").replace(/\s+/g, " ").trim();
   /* 单独一行的「15:02 / 下午3:02」几乎都是截图里的消息时间 */
   const timeOnly = /^(上午|下午|中午|晚上|凌晨)?\s*(\d{1,2}[:：]\d{2})$/;
@@ -639,8 +652,8 @@ function findPosted(raw) {
   }
   for (const ln of lines.slice(0, 18)) {
     if (skip.test(ln)) continue;
-    /* 只有时间戳那种短行，或写着「发布时间 / 发送」的行才算发布时刻，避免把事项本身的时间当发布 */
-    if (ln.replace(/\s/g, "").length > 24 && !/发布|发送|发于|更新时间/.test(ln)) continue;
+    /* 只有时间戳那种短行，或写着「发布时间 / 发送时间」的行才算发布时刻，避免把事项本身的时间当发布 */
+    if (ln.replace(/\s/g, "").length > 24 && !/发布(?:时间|于)|发送(?:时间|于)|发于|更新时间/.test(ln)) continue;
     const m = ln.match(dateRe) || ln.match(relRe);
     if (m) return take(m);
   }
@@ -658,16 +671,17 @@ function guessSource(text) {
     const head = raw.split(/\n/).slice(0, 4).join("\n");
     for (const p of PLAT_NAMES) if (head.indexOf(p) >= 0) { out.group = p; break; }
   }
-  if (!out.group && ga.app) out.group = ga.app;
-  /* 发送人：行首「昵称：」，排除时间、平台名、字段名 */
+  if (!out.group && ga.app && !/^(邮件|短信)$/.test(ga.app)) out.group = ga.app;
+  /* 发送人：行首「昵称：」，或 QQ 群那种「管理员 群名片」，排除时间、平台名、字段名 */
   const lines = raw.split(/\n/).slice(0, 18);
-  const roleRe = /^\s*(?:辅导员|班主任|老师|班长|助教|发布人|发送人|发送者|发布者)\s*[:：]\s*([\u4e00-\u9fa5A-Za-z][\u4e00-\u9fa5A-Za-z0-9_\-]{0,9})/;
+  const roleRe = /^\s*(?:辅导员|班主任|老师|班长|助教|发布人|发送人|发送者|发布者|发件人|收件人|管理员|群管理|群主)\s*(?:[:：]\s*|\s+)([\u4e00-\u9fa5A-Za-z][\u4e00-\u9fa5A-Za-z0-9_\-]{0,9})/;
+  const badName = /^(\d|课|作业|实验|通知|截止|时间|地点|内容|备注|发布|发送|来源|群|班|科目|课程|辅导员|班主任|老师|附件|主题|文件|要求|说明|注意|收件|发件|抄送|全体)/;
   for (const ln of lines) {
     const r = ln.match(roleRe);
     if (!r) continue;
     const name = r[1].trim();
     if (PLAT_NAMES.indexOf(name) >= 0) continue;
-    if (/^(群|班|通知|截止|时间|地点|内容|备注)$/.test(name)) continue;
+    if (/^(群|班|通知|截止|时间|地点|内容|备注|全体成员)$/.test(name)) continue;
     out.sender = name;
     break;
   }
@@ -676,7 +690,7 @@ function guessSource(text) {
     const g = ln.match(/^\s*([\u4e00-\u9fa5A-Za-z][\u4e00-\u9fa5A-Za-z0-9_\-]{1,10})\s*[:：]\s*\S/);
     if (!g) continue;
     const name = g[1];
-    if (/^(\d|课|作业|实验|通知|截止|时间|地点|内容|备注|发布|发送|来源|群|班|科目|课程|辅导员|班主任|老师)/.test(name)) continue;
+    if (badName.test(name)) continue;
     if (PLAT_NAMES.indexOf(name) >= 0) continue;
     out.sender = name;
     break;
@@ -1086,7 +1100,10 @@ function currentGuess() {
 }
 /* 跟保存时一致：AI 给了就用 AI 的，缺的用整段原文里猜到的补 */
 function mergedSrc(p) {
-  const s = (p && p.src) || {}, g = currentGuess();
+  const s = (p && p.src) || {};
+  /* 一次识别多张图时，来源是每张图各自的，不能拿输入框里合并后的全文去猜 */
+  if (p && p._srcLock) return { app: s.app || "", group: s.group || "", sender: s.sender || "", postedAt: s.postedAt || "" };
+  const g = currentGuess();
   return {
     app: s.app || g.app || "",
     group: s.group || g.group || "",
@@ -1146,6 +1163,7 @@ function renderParsed() {
     <div class="evt${identical && !act ? " dup" : (same ? " upd" : "")}" data-i="${i}">
       <button class="del" data-del="${i}">删除</button>
       ${badge}
+      ${e._ph ? '<span class="phchip">' + esc(e._ph) + (e.src && e.src.app ? " · " + esc(e.src.app) : "") + '</span>' : ""}
       <input class="mini" data-k="title" value="${esc(e.title)}" placeholder="事项">
       <div class="g3">
         <input class="mini" type="date" data-k="date" value="${e.date}">
@@ -1303,7 +1321,7 @@ $("#saveAllBtn").addEventListener("click", async () => {
         continue;
       }
       const it = { ...p, src, raw: p.raw || rawText, done: false, createdAt: Date.now() };
-      delete it._act; delete it._tgtId;
+      delete it._act; delete it._tgtId; delete it._ph; delete it._srcLock;
       items.push(it); batch.push(it); added++;
     }
   } catch (err) {
@@ -1995,12 +2013,12 @@ function shrinkImage(file) {
     img.src = url;
   });
 }
-async function ocrImage(file) {
-  ocrSay("正在准备识别引擎…", true);
+/* 一个识别引擎反复用：一次选多张时不用每张都重新初始化（省一半时间） */
+let _ocrWorker = null, _ocrPct = -1, _ocrPre = "";
+async function getOcrWorker() {
+  if (_ocrWorker) return _ocrWorker;
   await loadOcrLib();
-  const small = await shrinkImage(file);
-  let lastPct = -1;
-  const worker = await Tesseract.createWorker("chi_sim", 1, {
+  _ocrWorker = await Tesseract.createWorker("chi_sim", 1, {
     workerPath: OCR_BASE + "worker.min.js",
     corePath: OCR_BASE + "tesseract-core-simd-lstm.wasm.js",
     langPath: OCR_BASE,
@@ -2008,44 +2026,128 @@ async function ocrImage(file) {
     logger: m => {
       if (m.status === "recognizing text") {
         const pct = Math.round((m.progress || 0) * 100);
-        if (pct !== lastPct && pct % 5 === 0) { lastPct = pct; ocrSay("识别中… " + pct + "%", true); }
+        if (pct !== _ocrPct && pct % 4 === 0) { _ocrPct = pct; ocrSay(_ocrPre + "识别中… " + pct + "%", true); }
       } else if (m.status === "loading language traineddata") {
-        ocrSay("第一次用：正在下载中文识别数据…", true);
+        ocrSay(_ocrPre + "第一次用：正在下载中文识别数据…", true);
       }
     }
   });
+  return _ocrWorker;
+}
+async function ocrImage(file) {
+  _ocrPct = -1;
+  const worker = await getOcrWorker();
+  const small = await shrinkImage(file);
+  const { data } = await worker.recognize(small);
+  return String((data && data.text) || "");
+}
+/* 提取：先试 AI，失败退回本机规则引擎（手动粘贴和多图识别共用这一套） */
+async function extractList(text) {
   try {
-    const { data } = await worker.recognize(small);
-    return String((data && data.text) || "");
-  } finally {
-    try { await worker.terminate(); } catch (e) {}
+    const list = await aiParse(text);
+    return { list: (list || []).map(e => ({ ...e, id: e.id || uid() })), engine: "ai", why: "" };
+  } catch (err) {
+    const list = parsePlan(text).map(e => ({ ...e, id: uid() }));
+    if (!list.length) throw err;
+    return { list, engine: "local", why: (err && (err.message || err)) || "" };
   }
+}
+/* 追加进识别结果：先识别的绝不被后面的顶掉；同一内容在两张截图里都出现只留一条 */
+function appendParsed(list, meta) {
+  const fresh = [], g = meta.guess || {};
+  let dup = 0, merged = 0;
+  for (const e of list) {
+    const s0 = e.src || {};
+    e.src = {
+      app: s0.app || g.app || "", group: s0.group || g.group || "",
+      sender: s0.sender || g.sender || "", postedAt: s0.postedAt || g.postedAt || ""
+    };
+    e.raw = meta.text;
+    e._srcLock = true;      /* 来源按这张图自己算，不跟输入框里的合并全文混 */
+    e._ph = meta.ph || "";
+    delete e._act; delete e._tgtId;
+    const pool = parsed.concat(fresh);
+    /* 上下两屏截图重叠：同一件事同一时间同一地点，只留一条（备注两边都留） */
+    const twin = pool.find(x => sameItem(x, e) && (x.location || "") === (e.location || ""));
+    if (twin) {
+      twin.note = mergeNote(twin.note, e.note);
+      if (!twin.location && e.location) twin.location = e.location;
+      dup++; continue;
+    }
+    const near = pool.find(x => normTitle(x.title) === normTitle(e.title) && x.date === e.date && sameSrc(x.src, e.src).same);
+    if (near) {                                                     /* 同一件事这张读得更全：并进去 */
+      const mg = mergeFields(near, e);
+      near.title = mg.title; near.date = mg.date;
+      if (e.time) near.time = e.time;
+      near.location = mg.location; near.note = mg.note; near.isDeadline = mg.isDeadline;
+      if (e._ph && near._ph && near._ph.indexOf(e._ph) < 0) near._ph = near._ph + " + " + e._ph;
+      merged++; continue;
+    }
+    fresh.push(e);
+  }
+  parsed = parsed.concat(fresh);
+  return { add: fresh.length, dup, merged };
 }
 $("#ocrBtn").addEventListener("click", () => $("#ocrFile").click());
 $("#ocrFile").addEventListener("change", async e => {
-  const f = e.target.files && e.target.files[0];
+  const files = Array.from(e.target.files || []);
   e.target.value = "";
-  if (!f) return;
-  const btn = $("#ocrBtn");
-  btn.disabled = true; btn.textContent = "识别中…";
+  if (!files.length) return;
+  const btn = $("#ocrBtn"), old = btn.textContent;
+  const N = files.length;
+  btn.disabled = true;
+  let okN = 0, blankN = 0, failN = 0, addN = 0, dupN = 0, mgN = 0, lastGuess = null;
   try {
-    const text = (await ocrImage(f)).replace(/[ \t]+\n/g, "\n").trim();
-    if (!text) { ocrSay("这张图里没读出字，换张清楚的截图试试", true); return; }
-    const box = $("#pasteBox");
-    box.value = text;
-    const ga = guessApp(text);
-    const appTxt = ga.app ? (ga.sure ? "识别为「" + ga.app + "」的截图，" : "像是「" + ga.app + "」，") : "";
-    ocrSay(appTxt + "已读出 " + text.replace(/\s/g, "").length + " 个字，正在提取事项…", true);
-    $("#aiBtn").click();
+    for (let i = 0; i < N; i++) {
+      const ph = N > 1 ? "图" + (i + 1) : "";
+      _ocrPre = N > 1 ? "第 " + (i + 1) + "/" + N + " 张：" : "";
+      btn.textContent = N > 1 ? "识别中 " + (i + 1) + "/" + N + "…" : "识别中…";
+      ocrSay(_ocrPre + "正在准备识别引擎…", true);
+      let text = "";
+      try {
+        text = (await ocrImage(files[i])).replace(/[ \t]+\n/g, "\n").trim();
+      } catch (err) {
+        console.warn(err); failN++; continue;
+      }
+      if (!text) { blankN++; continue; }
+      okN++;
+      const box = $("#pasteBox");
+      box.value = box.value.trim() ? box.value.trim() + "\n\n" + text : text;
+      const ga = guessApp(text);
+      lastGuess = text;
+      const appTxt = ga.app ? (ga.sure ? "识别为「" + ga.app + "」，" : "像是「" + ga.app + "」，") : "";
+      ocrSay(_ocrPre + appTxt + "已读出 " + text.replace(/\s/g, "").length + " 个字，正在提取事项…", true);
+      let res = null;
+      try { res = await extractList(text); } catch (err) { console.warn(err); failN++; continue; }
+      const r = appendParsed(res.list, { text, ph, guess: guessSource(text) });
+      addN += r.add; dupN += r.dup; mgN += r.merged;
+      renderParsed();                     /* 每张读完立刻显示，不用等全部跑完 */
+    }
+    if (N > 1) { const sg = $("#srcGuess"); if (sg) sg.hidden = true; }
+    else if (lastGuess) setSrcGuess(guessSource(lastGuess));
+    const bits = [];
+    if (addN) bits.push("加入 " + addN + " 项");
+    if (mgN) bits.push("合并 " + mgN + " 处");
+    if (dupN) bits.push("跳过重复 " + dupN + " 条");
+    if (blankN) bits.push(blankN + " 张没读出字");
+    if (failN) bits.push(failN + " 张失败");
+    if (!addN) {
+      ocrSay(N > 1 ? "这几张没提取出新事项" + (bits.length ? "（" + bits.join("，") + "）" : "") + "，换清楚的截图再试" : "这张图里没读出可识别的事项，换张清楚的截图试试", true);
+      return;
+    }
+    ocrSay((N > 1 ? "共 " + okN + " 张读出内容：" : "") + bits.join("，") + "。核对一下日期，再点「全部加入计划」。", true);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    toast((N > 1 ? N + " 张图 · " : "") + bits.join("，"), 3400);
   } catch (err) {
     ocrSay("识别失败：" + String((err && err.message) || err).slice(0, 80), true);
   } finally {
-    btn.disabled = false; btn.textContent = "📷 从图片识别";
+    _ocrPre = "";
+    btn.disabled = false; btn.textContent = old || "📷 从图片识别（可多选）";
   }
 });
 
 /* ================= 版本与更新 ================= */
-const BUILD = "2026-12-14.18";
+const BUILD = "2026-12-14.19";
 (function paintBuild() {
   const el = $("#buildLabel"), vt = $("#verText");
   if (el) el.textContent = "版本 " + BUILD;
