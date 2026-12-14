@@ -612,8 +612,11 @@ const APP_RULES = [
     strong: ["测验与作业", "单元测验", "进入测验", "进入作业", "进入考试", "学生互评", "批改方式", "有效测验成绩",
       "查看答卷", "再次测验", "测验限时", "题目数量", "提交次数", "SPOC学校专有课程", "小慕", "练习室", "已学"],
     weak: ["慕课", "MOOC", "互评", "考核", "总评", "单元作业", "讨论区", "课件", "公告", "讨论", "学分", "参加", "得分", "小节", "成绩公布", "自测题", "限时"] },
-  { app: "智慧树", emoji: "🌳", lit: ["智慧树", "知到", "zhihuishu"],
-    strong: ["见面课", "章节测验", "学习进度"], weak: ["课程", "学分"], min: 4, strict: true },
+  /* 知到（智慧树）：见面课列表、进度分/总分、已观看、上次学到、继续学习、掌握度、共享课 都是它独有的 */
+  { app: "智慧树", emoji: "🌳", lit: ["智慧树", "知到", "zhihuishu", "智慧慕课", "able.zhihuishu"],
+    strong: ["见面课", "进度分", "已观看", "上次学到", "继续学习", "课程提醒", "掌握度", "共享课", "课程大纲"],
+    weak: ["教程", "章节测验", "学习进度", "问答", "缓存", "资料", "简介", "学分", "课程", "成绩", "进度"],
+    min: 4, strict: true },
   { app: "慕课", emoji: "🎓", strong: ["慕课", "MOOC", "mooc"], weak: ["单元测验", "单元作业", "互评", "测验", "考核"], min: 2 },
   { app: "批改网", emoji: "✍️", lit: ["批改网", "pigai"],
     strong: ["批改网杯", "批改商城", "名师闪批", "百万同题", "作业号", "周周练", "机器评分", "教师评语", "相似度"],
@@ -665,12 +668,23 @@ function tidyName(s) {
   return t;
 }
 /* 发布时间：先找“只有时间”的短行（微信截图的时间戳），并跳过截止时间那类句子 */
-function findPosted(raw) {
+function findPosted(raw, coursePage) {
   const lines = raw.split(/\n/).map(s => s.trim()).filter(Boolean);
-  const dateRe = /(\d{4}\s*[-/年]\s*\d{1,2}\s*[-/月]\s*\d{1,2}\s*日?|\d{1,2}\s*[-/月]\s*\d{1,2}\s*日?)\s*(\d{1,2}\s*[:：]\s*\d{2})?/;
+  /* 26/12/14 这种 YY/MM/DD 也要认（课堂派「王红梅创建于 26/12/14 13:28」） */
+  const dateRe = /(\d{2,4}\s*[-/年]\s*\d{1,2}\s*[-/月]\s*\d{1,2}\s*日?|\d{1,2}\s*[-/月]\s*\d{1,2}\s*日?)\s*(\d{1,2}\s*[:：]\s*\d{2})?/;
   const relRe = /(今天|昨天|前天|星期[一二三四五六日天]|周[一二三四五六日天])\s*(\d{1,2}\s*[:：]\s*\d{2})/;
   const skip = /截止|到期|之前|以前|前提交|前发送|前将|前完成|前发|发送至|发到|发至|提交到|提交给|交到|请于|须于|务必于|按时|签到|上课|直播|成绩公布|公布|开课|结课|结束|考试时间|测验时间/;
-  const take = m => (m[1] + " " + (m[2] || "")).replace(/：/g, ":").replace(/\s+/g, " ").trim();
+  const take = m => (m[1] + " " + (m[2] || "")).replace(/：/g, ":").replace(/\s+/g, " ").replace(/^(\d{2})\/(\d{1,2})\/(\d{1,2})/, "20$1/$2/$3").trim();
+  /* 课程类 App（知到 / 慕课 / 课堂派…）页面上全是上课时间、截止时间，不是“发布时刻”，
+     只认明确写了「创建于 / 发布于 / 发送于」的那种 */
+  if (coursePage) {
+    for (const ln of lines.slice(0, 20)) {
+      if (!/发布(?:时间|于)|创建于|发表于|发送(?:时间|于)|更新(?:时间|于)/.test(ln)) continue;
+      const m = ln.match(dateRe);
+      if (m) { const v = take(m); if (v) return v; }
+    }
+    return "";
+  }
   /* 单独一行的「15:02 / 下午3:02」几乎都是截图里的消息时间；最上面两行是手机状态栏，跳过 */
   const timeOnly = /^(上午|下午|中午|晚上|凌晨)?\s*(\d{1,2}[:：]\d{2})$/;
   for (let i = 2; i < lines.length; i++) {
@@ -718,7 +732,14 @@ function guessSource(text) {
   if (m) out.group = tidyName(m[1]);
   if (!out.group) {
     const head = raw.split(/\n/).slice(0, 4).join("\n");
-    for (const p of PLAT_NAMES) if (head.indexOf(p) >= 0) { out.group = p; break; }
+    /* 长名优先（「中国大学MOOC」不要被「慕课」抢先），且必须跟识别出的 App 是同一家
+       —— 否则「智慧慕课」这种字样会把知到的群抢成“慕课” */
+    const cands = PLAT_NAMES.slice().sort((a, b) => b.length - a.length);
+    for (const p of cands) {
+      if (head.indexOf(p) < 0) continue;
+      if (!ga.app || appKey(p) !== appKey(ga.app)) continue;
+      out.group = p; break;
+    }
   }
   /* 聊天窗口标题：「1 毛中特 机器人251-253 自255(119)」「静园拼豆(17)」——括号里是人数 */
   if (!out.group) {
@@ -730,6 +751,14 @@ function guessSource(text) {
   if (!out.group && ga.app === "短信") {
     const m5 = raw.match(/【([^】\n]{2,16})】/);   /* 【南通大学】验证码… → 群/平台记“南通大学” */
     if (m5) out.group = m5[1].trim();
+  }
+  /* 教育类平台没有「群」：用课程名当来源，否则两门课的作业会互相覆盖
+     知到 / 慕课的课程头通常是「课程名」下一行就是「XX大学 / XX学院」 */
+  if (!out.group && /^(智慧树|中国大学MOOC|慕课|学习通|课堂派|雨课堂|批改网)$/.test(ga.app || "")) {
+    /* 「课程名」下一行紧跟着「XX大学 / XX学院」，且“大学”后面不能还接汉字（否则“大学生创新创业”会被误吃） */
+    const mc = raw.match(/^[^\S\n]*([^\n]{4,26}?)[^\S\n]*\n[^\S\n]*[\u4e00-\u9fa5]{2,12}(?:大学|学院)(?![\u4e00-\u9fa5])/m);
+    if (mc && !/^\d/.test(mc[1]) && !/我的课程|查看全部|搜索|公告|全部课程|精品内容/.test(mc[1]))
+      out.group = mc[1].replace(/\s+/g, " ").trim();
   }
   if (!out.group && ga.app && !/^(邮件|短信)$/.test(ga.app)) out.group = ga.app;
   /* 发送人：行首「昵称：」，或 QQ 群那种「管理员 群名片」，排除时间、平台名、字段名 */
@@ -771,12 +800,12 @@ function guessSource(text) {
       if (m && !badName.test(m[1]) && PLAT_NAMES.indexOf(m[1]) < 0) { out.sender = m[1]; break; }
     }
   }
-  /* 微信群里昵称常单独一行，如「张老师」「李助教」 */
-  if (!out.sender) {
+  /* 微信群里昵称常单独一行，如「张老师」「李助教」；课程类 App 里的「XX同学」是本人，不算发布人 */
+  if (!out.sender && /^(微信|QQ|聊天)/.test(ga.app || "")) {
     const standAlone = /^[\u4e00-\u9fa5]{1,4}(老师|助教|班长|同学|辅导员|学姐|学长|主任|师兄|师姐)$/;
     for (const ln of lines) if (standAlone.test(ln.trim())) { out.sender = ln.trim(); break; }
   }
-  out.postedAt = findPosted(raw);
+  out.postedAt = findPosted(raw, /^(智慧树|中国大学MOOC|慕课|学习通|课堂派|雨课堂|批改网)$/.test(ga.app || ""));
   out.app = ga.app; out.appEmoji = ga.emoji; out.appSure = ga.sure;
   return out;
 }
@@ -1030,11 +1059,18 @@ function appKey(a) {
   for (const g of APP_SAME) if (g.some(x => x.length >= 2 && s.indexOf(x) >= 0)) return g[0];
   return s;
 }
+/* 课程类平台：没有「群」，课程名读没读到不该决定是不是同一件事 */
+const EDU_KEYS = ["智慧树", "mooc", "学习通", "课堂派", "雨课堂", "批改网"];
+/* 应用/平台的别名全集，用来判断「这个群名其实就是平台名」 */
+const APP_ALIASES = [...new Set([].concat.apply([], APP_SAME).concat(PLAT_NAMES))].map(x => String(x).toLowerCase());
 function grpKey(g) {
-  return String(g || "").toLowerCase()
+  const t = String(g || "").toLowerCase()
     .replace(/[\s\u3000]/g, "")
     .replace(/[(（]\d+[)）]/g, "")
     .replace(/(通知群|班级群|班群|交流群)$/, "");
+  /* 群名就是平台名（「智慧树」「课堂派」）= 其实没读到群，别拿它当“群不同” */
+  if (t && APP_ALIASES.indexOf(t) >= 0) return "";
+  return t;
 }
 function srcNorm(s) {
   const o = s || {};
@@ -1050,6 +1086,8 @@ function sameSrc(a, b) {
     const near = x.grp.indexOf(y.grp) >= 0 || y.grp.indexOf(x.grp) >= 0;
     if (!near) return { same: false, note: "群不同：" + (a.group || "") + " ≠ " + (b.group || "") };
   }
+  /* 课程类平台：同一个 App 里，课程名一边读到一边没读到，不算不同来源，先当疑似重复去问 */
+  if (x.app && x.app === y.app && EDU_KEYS.indexOf(x.app) >= 0 && (!x.grp || !y.grp)) return { same: true, note: "" };
   if (ex || ey) return { same: false, note: "有一边没记录来源，不能确认是同一处发的" };
   return { same: true, note: "" };
 }
@@ -2326,7 +2364,7 @@ $("#ocrFile").addEventListener("change", async e => {
 });
 
 /* ================= 版本与更新 ================= */
-const BUILD = "2026-12-14.24";
+const BUILD = "2026-12-14.25";
 (function paintBuild() {
   const el = $("#buildLabel"), vt = $("#verText");
   if (el) el.textContent = "版本 " + BUILD;
