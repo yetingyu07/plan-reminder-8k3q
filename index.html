@@ -341,6 +341,9 @@ function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "
 const CFG_KEY = "plan_cfg_v1";
 let cfg = { dsKey: "", dsModel: "deepseek-chat", remind: { d1: true, h2: false, h1: true, m30: false, m10: true, m0: false } };
 try { Object.assign(cfg, JSON.parse(localStorage.getItem(CFG_KEY) || "{}")); } catch (e) {}
+/* 老版本没存 remind 或字段不全时，补齐一次；之后以用户勾选为准 */
+cfg.remind = Object.assign({}, { d1: true, h2: false, h1: true, m30: false, m10: true, m0: false },
+  (cfg.remind && typeof cfg.remind === "object") ? cfg.remind : {});
 function saveCfg() { try { localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); } catch (e) {} }
 function dsOn() { return !!(cfg.dsKey && cfg.dsKey.trim()); }
 
@@ -663,10 +666,11 @@ const REMINDS = [
   { key: "m10", min: 10, label: "10 分钟后" },
   { key: "m0", min: 0, label: "现在开始" }
 ];
+const RM_DEFAULT = { d1: true, h2: false, h1: true, m30: false, m10: true, m0: false };
 function rmOn(k) {
-  if (!cfg.remind) cfg.remind = {};
-  if (cfg.remind[k] === undefined) cfg.remind[k] = (k === "d1" || k === "h1" || k === "m10");
-  return !!cfg.remind[k];
+  /* 只读，绝不再自动补默认值，否则取消勾选会失效 */
+  if (!cfg.remind || typeof cfg.remind !== "object") return !!RM_DEFAULT[k];
+  return cfg.remind[k] === true;
 }
 function rmCount() { return REMINDS.filter(r => rmOn(r.key)).length; }
 function paintRemind() {
@@ -740,7 +744,7 @@ $("#icsTest").addEventListener("click", () => {
   const date = t.getFullYear() + "-" + p2(t.getMonth() + 1) + "-" + p2(t.getDate());
   const time = p2(t.getHours()) + ":" + p2(t.getMinutes());
   const keep = cfg.remind;
-  cfg.remind = { m0: true };
+  cfg.remind = { d1: false, h2: false, h1: false, m30: false, m10: false, m0: true };
   try {
     const blob = new Blob([buildICS([{ id: "test-" + Date.now(), title: "测试提醒（看到就说明能正常响）", date, time, location: "", note: "这是测试事件，可随时删除", isDeadline: false }])], { type: "text/calendar;charset=utf-8" });
     const a = document.createElement("a");
@@ -830,7 +834,7 @@ document.querySelectorAll("nav.tabbar button").forEach(b => {
 });
 
 /* ================= 版本与更新 ================= */
-const BUILD = "2026-12-14.5";
+const BUILD = "2026-12-14.6";
 (function paintBuild() {
   const el = $("#buildLabel"), vt = $("#verText");
   if (el) el.textContent = "版本 " + BUILD;
