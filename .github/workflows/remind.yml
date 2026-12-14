@@ -5,11 +5,6 @@ on:
     # 每 5 分钟检查一次（GitHub 免费额度的最小间隔，实际可能延迟几分钟）
     - cron: "*/5 * * * *"
   workflow_dispatch:
-    inputs:
-      test:
-        description: "发送一条测试推送"
-        required: false
-        default: "false"
 
 permissions:
   contents: write
@@ -29,14 +24,13 @@ jobs:
           node-version: "20"
 
       - name: 安装依赖
-        run: npm i web-push@3.6.7 --no-save --no-fund --no-audit
+        run: npm i web-push@3.6.7 mqtt@5.10.1 --no-save --no-fund --no-audit
 
       - name: 检查并推送提醒
         env:
           VAPID_PUBLIC_KEY: ${{ secrets.VAPID_PUBLIC_KEY }}
           VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
           VAPID_SUBJECT: ${{ secrets.VAPID_SUBJECT }}
-          TEST_PUSH: ${{ inputs.test }}
         run: node scripts/remind.mjs
 
       - name: 记录已发送状态
