@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1">
+<meta name="theme-color" content="#2f6bff">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="计划提醒">
+<title>计划提醒</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:root{
+  --bg:#f4f5f7;--card:#fff;--text:#16181d;--muted:#818898;--line:#e8eaef;
+  --accent:#2f6bff;--accent-soft:#eaf0ff;--danger:#e5484d;--ok:#17a34a;--warn:#f59e0b;
+  --radius:14px;--shadow:0 1px 2px rgba(16,24,40,.06),0 1px 3px rgba(16,24,40,.04);
+}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--text);
+  font:15px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",Arial,sans-serif}
+body{padding-bottom:calc(64px + env(safe-area-inset-bottom))}
+header{position:sticky;top:0;z-index:20;background:rgba(244,245,247,.92);backdrop-filter:saturate(180%) blur(12px);
+  padding:calc(10px + env(safe-area-inset-top)) 16px 8px;border-bottom:1px solid transparent}
+header .row{display:flex;align-items:baseline;justify-content:space-between}
+h1{font-size:20px;margin:0;letter-spacing:.3px}
+.today{font-size:12px;color:var(--muted)}
+main{padding:4px 12px 8px}
+section[hidden]{display:none}
+.card{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);padding:12px;margin-bottom:10px}
+.group-title{font-size:12px;color:var(--muted);margin:14px 4px 8px;display:flex;justify-content:space-between}
+.group-title b{color:var(--text);font-size:12px}
+.item{display:flex;gap:10px;align-items:flex-start}
+.item .time{min-width:52px;font-variant-numeric:tabular-nums;font-weight:600;font-size:14px;color:var(--accent);padding-top:1px}
+.item .time.allday{color:var(--muted);font-weight:500;font-size:12px}
+.item .body{flex:1;min-width:0}
+.item .title{font-weight:600;font-size:15px;word-break:break-word}
+.item.done .title{text-decoration:line-through;color:var(--muted)}
+.meta{font-size:12px;color:var(--muted);margin-top:3px;display:flex;flex-wrap:wrap;gap:8px}
+.meta .tag{background:var(--accent-soft);color:var(--accent);border-radius:6px;padding:1px 6px;font-size:11px}
+.meta .tag.deadline{background:#fff4e5;color:#b26a00}
+.meta .tag.past{background:#fdecec;color:var(--danger)}
+.tools{display:flex;gap:6px;align-items:center}
+.icon-btn{border:0;background:#f1f3f7;color:var(--muted);width:30px;height:30px;border-radius:9px;font-size:15px;display:grid;place-items:center}
+.icon-btn:active{transform:scale(.94)}
+.empty{text-align:center;color:var(--muted);padding:44px 20px;font-size:14px}
+.empty .big{font-size:34px;margin-bottom:10px;opacity:.5}
+textarea,input,select{font:inherit;color:inherit;width:100%;border:1px solid var(--line);border-radius:11px;
+  padding:10px 12px;background:#fff;outline:none}
+textarea{min-height:150px;resize:vertical;line-height:1.55}
+input:focus,textarea:focus{border-color:var(--accent)}
+label.field{display:block;margin-bottom:10px}
+label.field span{display:block;font-size:12px;color:var(--muted);margin:0 0 5px 2px}
+.btn{border:0;border-radius:12px;padding:12px 16px;font-size:15px;font-weight:600;background:var(--accent);color:#fff;width:100%}
+.btn:active{filter:brightness(.95)}
+.btn.ghost{background:#fff;color:var(--text);border:1px solid var(--line)}
+.btn.small{width:auto;padding:8px 12px;font-size:13px;border-radius:10px}
+.btn.danger{background:#fdecec;color:var(--danger)}
+.btn[disabled]{opacity:.55}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.hint{font-size:12px;color:var(--muted);line-height:1.6}
+nav.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:30;display:flex;background:rgba(255,255,255,.94);
+  backdrop-filter:saturate(180%) blur(14px);border-top:1px solid var(--line);
+  padding-bottom:env(safe-area-inset-bottom)}
+nav.tabbar button{flex:1;border:0;background:none;color:var(--muted);font-size:11px;padding:9px 0 8px;
+  display:flex;flex-direction:column;align-items:center;gap:3px}
+nav.tabbar button.on{color:var(--accent)}
+nav.tabbar svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.sheet{position:fixed;inset:0;z-index:50;display:none}
+.sheet.on{display:block}
+.sheet .mask{position:absolute;inset:0;background:rgba(15,20,30,.35)}
+.sheet .panel{position:absolute;left:0;right:0;bottom:0;background:#fff;border-radius:18px 18px 0 0;
+  padding:16px 16px calc(16px + env(safe-area-inset-bottom));max-height:88vh;overflow:auto;
+  animation:up .22s ease}
+@keyframes up{from{transform:translateY(18px);opacity:.6}to{transform:none;opacity:1}}
+.sheet h3{margin:0 0 12px;font-size:16px}
+.toast{position:fixed;left:50%;top:calc(16px + env(safe-area-inset-top));transform:translateX(-50%);
+  background:#16181d;color:#fff;padding:9px 14px;border-radius:10px;font-size:13px;opacity:0;
+  pointer-events:none;transition:.25s;z-index:99;max-width:86vw;text-align:center;line-height:1.45}
+.toast.on{opacity:.95}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid rgba(255,255,255,.45);
+  border-top-color:#fff;border-radius:50%;animation:sp .7s linear infinite;vertical-align:-2px;margin-right:6px}
+@keyframes sp{to{transform:rotate(360deg)}}
+.badge{display:inline-block;font-size:11px;padding:2px 7px;border-radius:20px;background:var(--accent-soft);color:var(--accent)}
+.evt{padding:12px;border:1px solid var(--line);border-radius:12px;margin-bottom:10px}
+.evt input,.evt .mini{border:1px solid transparent;background:#f7f8fa;padding:7px 9px;border-radius:8px;font-size:14px}
+.evt .mini{border:1px solid var(--line);background:#fff}
+.evt .g{display:grid;grid-template-columns:1.2fr 1fr;gap:8px;margin-top:8px}
+.evt .g3{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.evt .del{float:right;color:var(--danger);background:none;border:0;font-size:13px}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="row"><h1>计划提醒</h1><span class="today" id="todayLabel"></span></div>
+</header>
+
+<main>
+  <section id="tab-plan">
+    <div id="planList"></div>
+  </section>
+
+  <section id="tab-add" hidden>
+    <div class="card">
+      <label class="field">
+        <span>把群里的消息整段粘贴进来</span>
+        <textarea id="pasteBox" placeholder="例：@所有人 本周四下午3点半在实验楼A302开班会，请大家提前10分钟到；另外下周一前把实验报告交到学习委员处。"></textarea>
+      </label>
+      <div class="row2">
+        <button class="btn" id="aiBtn">AI 提取事项</button>
+        <button class="btn ghost" id="manualBtn">手动添加</button>
+      </div>
+      <p class="hint" style="margin:10px 2px 0">AI 会自动识别时间、地点、截止要求；识别完记得核对一下日期。</p>
+    </div>
+    <div id="parsedWrap" hidden>
+      <div class="group-title"><b>识别结果（可直接修改）</b><span id="parsedCount"></span></div>
+      <div id="parsedList"></div>
+      <div class="row2" style="margin-top:4px">
+        <button class="btn" id="saveAllBtn">全部加入计划</button>
+        <button class="btn danger" id="clearParsedBtn">放弃</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="tab-set" hidden>
+    <div class="card">
+      <div class="group-title" style="margin-top:0"><b>提醒</b></div>
+      <p class="hint">每条计划都可以导出到 iPhone 日历，自带两个闹钟：<b>提前 1 天</b> 和 <b>提前 1 小时</b>。日历闹钟离线也响，最可靠。</p>
+      <button class="btn" id="icsBtn" style="margin-top:10px">导出到系统日历（.ics）</button>
+      <p class="hint" id="icsHint" style="margin-top:8px">下载后点开文件 → 选择“添加到日历”，全部事件会一次导入。</p>
+    </div>
+
+    <div class="card">
+      <div class="group-title" style="margin-top:0"><b>网页推送（可选）</b></div>
+      <p class="hint">开启后，即使不开日历，手机也会在事件前 1 天 / 前 1 小时收到通知。需要先把本页“添加到主屏幕”。</p>
+      <button class="btn ghost" id="pushBtn" style="margin-top:10px" disabled>推送服务未启用（下一步开放）</button>
+    </div>
+
+    <div class="card">
+      <div class="group-title" style="margin-top:0"><b>数据</b></div>
+      <p class="hint">计划保存在这台手机的浏览器里。换手机或清理浏览器前，先备份一份。</p>
+      <div class="row2" style="margin-top:10px">
+        <button class="btn ghost" id="backupBtn">备份到文件</button>
+        <button class="btn ghost" id="restoreBtn">从文件恢复</button>
+      </div>
+      <input type="file" id="restoreFile" accept="application/json,.json" hidden>
+    </div>
+
+    <div class="card">
+      <div class="group-title" style="margin-top:0"><b>添加到主屏幕</b></div>
+      <p class="hint">iPhone 用 Safari 打开本页 → 点底部“分享” → “添加到主屏幕”。之后从桌面图标进入，和 App 一样全屏使用。</p>
+    </div>
+  </section>
+</main>
+
+<nav class="tabbar">
+  <button data-tab="plan" class="on">
+    <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>
+    <span>计划</span>
+  </button>
+  <button data-tab="add">
+    <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+    <span>添加</span>
+  </button>
+  <button data-tab="set">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 3v2.2M12 18.8V21M4.2 7.5l1.9 1.1M17.9 15.4l1.9 1.1M4.2 16.5l1.9-1.1M17.9 8.6l1.9-1.1"/></svg>
+    <span>设置</span>
+  </button>
+</nav>
+
+<div class="sheet" id="sheet"><div class="mask"></div><div class="panel" id="sheetPanel"></div></div>
+<div class="toast" id="toast"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-cloud-sdk@dev/lib/index.global.js"></script>
+<script>
+/* ================= 云服务配置 ================= */
+const PUBLIC_CONFIG = {
+  endpoint: "https://plan-reminder-81493.app.workbuddy.host",
+  publishableKey: "wbpk_Vc88S5ERMATNNHo2WaxRRq_onT2fd2w4WF03DgMDfd8LmLJCTHwycXd",
+  oauthRelayBaseUrl: "https://www.workbuddy.cn/v2/as/genie-baas/oauth"
+};
+let cloud = null;
+try {
+  cloud = WorkBuddyCloud.createWorkBuddyCloud({
+    endpoint: PUBLIC_CONFIG.endpoint,
+    publishableKey: PUBLIC_CONFIG.publishableKey,
+    oauthRelayBaseUrl: PUBLIC_CONFIG.oauthRelayBaseUrl
+  });
+} catch (e) { console.warn("cloud init failed", e); }
+
+/* ================= 工具 ================= */
+const $ = (s, r = document) => r.querySelector(s);
+const pad = n => String(n).padStart(2, "0");
+const ymd = d => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+const WD = ["周日","周一","周二","周三","周四","周五","周六"];
+const today = () => ymd(new Date());
+function addDays(s, n) { const d = new Date(s + "T00:00:00"); d.setDate(d.getDate() + n); return ymd(d); }
+function dayDiff(a, b) { return Math.round((new Date(b + "T00:00:00") - new Date(a + "T00:00:00")) / 86400000); }
+function dLabel(s) {
+  const t = today(), d = dayDiff(t, s);
+  if (d === 0) return "今天"; if (d === 1) return "明天"; if (d === 2) return "后天";
+  if (d === -1) return "昨天";
+  const dt = new Date(s + "T00:00:00");
+  return (dt.getMonth() + 1) + "月" + dt.getDate() + "日 " + WD[dt.getDay()];
+}
+function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+let toastTimer;
+function toast(msg, ms = 2000) {
+  const t = $("#toast"); t.textContent = msg; t.classList.add("on");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("on"), ms);
+}
+
+/* ================= 数据 ================= */
+const KEY = "plan.v1";
+let items = [];
+function load() {
+  try { const raw = localStorage.getItem(KEY); items = raw ? JSON.parse(raw) : []; } catch { items = []; }
+  if (!Array.isArray(items)) items = [];
+}
+function save() { localStorage.setItem(KEY, JSON.stringify(items)); }
+function sortItems(a, b) { return (a.date + (a.time || "99:99")).localeCompare(b.date + (b.time || "99:99")); }
+
+/* ================= 计划列表 ================= */
+function renderPlan() {
+  const box = $("#planList");
+  const t = today();
+  const list = items.slice().sort(sortItems);
+  if (!list.length) {
+    box.innerHTML = '<div class="empty"><div class="big">🗓️</div>还没有计划<br>去「添加」粘贴一条群消息试试</div>';
+    return;
+  }
+  const groups = { past: [], today: [], tomorrow: [], future: [] };
+  list.forEach(it => {
+    const d = dayDiff(t, it.date);
+    if (d < 0 && !it.done) groups.past.push(it);
+    else if (d === 0) groups.today.push(it);
+    else if (d === 1) groups.tomorrow.push(it);
+    else groups.future.push(it);
+  });
+  let html = "";
+  const sec = (title, arr, extra) => {
+    if (!arr.length) return "";
+    return '<div class="group-title"><b>' + title + '</b><span>' + (extra || arr.length + " 项") + '</span></div>' +
+      arr.map(cardHTML).join("");
+  };
+  html += sec("已过期", groups.past, "需处理");
+  html += sec("今天", groups.today, dLabel(t));
+  html += sec("明天", groups.tomorrow, dLabel(addDays(t, 1)));
+  html += sec("之后", groups.future);
+  box.innerHTML = html;
+}
+function cardHTML(it) {
+  const past = dayDiff(today(), it.date) < 0 && !it.done;
+  const tags = [];
+  if (it.location) tags.push('<span class="tag">📍 ' + esc(it.location) + '</span>');
+  if (it.isDeadline) tags.push('<span class="tag deadline">截止</span>');
+  if (it.date !== today()) tags.push('<span class="tag">' + dLabel(it.date) + '</span>');
+  if (past) tags.push('<span class="tag past">已过期</span>');
+  return '<div class="card"><div class="item ' + (it.done ? "done" : "") + '">' +
+    '<div class="time ' + (it.time ? "" : "allday") + '">' + (it.time || "全天") + '</div>' +
+    '<div class="body"><div class="title">' + esc(it.title) + '</div>' +
+    (tags.length ? '<div class="meta">' + tags.join("") + '</div>' : "") +
+    (it.note ? '<div class="meta">' + esc(it.note) + '</div>' : "") +
+    '</div><div class="tools">' +
+    '<button class="icon-btn" data-done="' + it.id + '">' + (it.done ? "↺" : "✓") + '</button>' +
+    '<button class="icon-btn" data-edit="' + it.id + '">✎</button>' +
+    '</div></div></div>';
+}
+function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+
+/* ================= AI 提取 ================= */
+const SYS = () => `你是日程提取助手。从用户粘贴的群聊消息中提取所有需要执行、参加或注意的事项。
+今天是 ${today()}（${WD[new Date().getDay()]}）。规则：
+1. 相对时间必须换算成具体日期：今天/明天/后天/大后天、周X/本周X/下X、X月X日、月底/下月初等。
+2. 只有日期没有具体时间的，time 返回空字符串，不要编造时间。
+3. 出现"X前交""截止到""截至""报名截止"等，isDeadline 设为 true，日期取截止日。
+4. location：明确写了地点（教室、会议室、实验楼A302、线上腾讯会议等）才填，否则空。
+5. title：一句话概括事项，不超过 18 个字，不要带时间地点。
+6. note：补充要求（带什么材料、注意事项），没有就空。
+7. 只提取真实存在的事项，不要凭空补充；消息里的问候、表情、与日程无关的闲聊忽略。
+只输出 JSON，格式：
+{"events":[{"title":"","date":"YYYY-MM-DD","time":"HH:MM","location":"","note":"","isDeadline":false}]}
+没有可提取的事项时输出 {"events":[]}`;
+
+const MODEL_PREF = ["deepseek-v4-flash", "deepseek-v4.1-flash", "glm-5.3-flash", "hy4flash-free", "auto", "default"];
+async function pickModel() {
+  const models = await cloud.llm.models.list();
+  if (!models || !models.length) throw new Error("没有可用模型");
+  for (const id of MODEL_PREF) {
+    const m = models.find(x => x.id === id && x.disabled !== true);
+    if (m) return m.id;
+  }
+  const m = models.find(x => x.disabled !== true);
+  if (!m) throw new Error("没有可用模型");
+  return m.id;
+}
+async function aiParse(text) {
+  if (!cloud) throw new Error("云服务未就绪，请检查网络后刷新");
+  const model = await pickModel();
+  let answer = "", reasoning = "";
+  const stream = await cloud.llm.chat.completions.create({
+    model,
+    messages: [
+      { role: "system", content: SYS() },
+      { role: "user", content: "消息内容：\n" + text.slice(0, 6000) }
+    ],
+    stream: true,
+    temperature: 0.1,
+    response_format: { type: "json_object" }
+  });
+  for await (const chunk of stream) {
+    const d = chunk.choices && chunk.choices[0] && chunk.choices[0].delta;
+    if (d && d.content) answer += d.content;
+    if (d && d.reasoning_content) reasoning += d.reasoning_content;
+  }
+  return extractJSON(answer);
+}
+function extractJSON(s) {
+  if (!s) throw new Error("模型没有返回内容");
+  let t = s.trim().replace(/^```(?:json)?/i, "").replace(/```$/, "").trim();
+  const i = t.indexOf("{"), j = t.lastIndexOf("}");
+  if (i >= 0 && j > i) t = t.slice(i, j + 1);
+  const obj = JSON.parse(t);
+  const arr = Array.isArray(obj) ? obj : (obj.events || obj.items || []);
+  return arr.map(e => ({
+    id: uid(),
+    title: (e.title || e.name || "未命名事项").toString().slice(0, 60),
+    date: /^\d{4}-\d{2}-\d{2}$/.test(e.date || "") ? e.date : today(),
+    time: /^\d{1,2}:\d{2}$/.test(e.time || "") ? pad(+e.time.split(":")[0]) + ":" + e.time.split(":")[1] : "",
+    location: (e.location || "").toString().slice(0, 40),
+    note: (e.note || "").toString().slice(0, 120),
+    isDeadline: !!e.isDeadline
+  }));
+}
+
+/* 离线兜底：规则解析 */
+function ruleParse(text) {
+  const out = [];
+  const segs = text.split(/[\n。；;]/).map(s => s.trim()).filter(s => s.length > 3);
+  const base = new Date(today() + "T00:00:00");
+  for (const s of segs) {
+    let date = null;
+    let m = s.match(/(\d{4})[-/年](\d{1,2})[-/月](\d{1,2})/);
+    if (m) date = m[1] + "-" + pad(+m[2]) + "-" + pad(+m[3]);
+    if (!date) { m = s.match(/(\d{1,2})月(\d{1,2})[日号]/); if (m) date = base.getFullYear() + "-" + pad(+m[1]) + "-" + pad(+m[2]); }
+    if (!date) { m = s.match(/(\d{1,2})[-/](\d{1,2})/); if (m) date = base.getFullYear() + "-" + pad(+m[1]) + "-" + pad(+m[2]); }
+    if (!date) {
+      const rel = s.match(/(今天|明天|后天|大后天)/);
+      if (rel) date = addDays(today(), { "今天": 0, "明天": 1, "后天": 2, "大后天": 3 }[rel[1]]);
+    }
+    if (!date) {
+      const w = s.match(/(下?)(周|星期|礼拜)([一二三四五六日天])/);
+      if (w) {
+        const idx = "一二三四五六日"[("一二三四五六日天").indexOf(w[3])] || "日";
+        const target = "日一二三四五六".indexOf(w[3] === "天" ? "日" : w[3]);
+        let diff = (target - base.getDay() + 7) % 7;
+        if (w[1] === "下") diff = diff === 0 ? 7 : diff + 7;
+        date = addDays(today(), diff);
+      }
+    }
+    if (!date) continue;
+    let time = "";
+    m = s.match(/(\d{1,2})[:：](\d{2})/);
+    if (m) time = pad(+m[1]) + ":" + m[2];
+    else {
+      m = s.match(/(上午|下午|晚上|中午)?\s*(\d{1,2})\s*点(半|\d{1,2}分?)?/);
+      if (m) {
+        let h = +m[2];
+        if ((m[1] === "下午" || m[1] === "晚上") && h < 12) h += 12;
+        if (m[1] === "中午" && h < 12) h += 12;
+        let mm = 0;
+        if (m[3] === "半") mm = 30; else if (m[3]) mm = parseInt(m[3]);
+        time = pad(h) + ":" + pad(mm);
+      }
+    }
+    let location = "";
+    const loc = s.match(/(?:在|地点[:：]?|于)\s*([\u4e00-\u9fa5A-Za-z0-9\-]{2,16}(?:楼|室|馆|厅|场|教室|会议室|中心|校区)[A-Za-z0-9\-]*)/);
+    if (loc) location = loc[1];
+    const isDeadline = /(截[止至]|之前|前交|前提交|报名截止|deadline)/.test(s);
+    let title = s.replace(/(\d{4}[-/年])?\d{1,2}[-/月]\d{1,2}[日号]?/g, "")
+      .replace(/(今天|明天|后天|大后天|下?周[一二三四五六日天])/g, "")
+      .replace(/(上午|下午|晚上|中午)?\s*\d{1,2}\s*点(半|\d{1,2}分?)?/g, "")
+      .replace(/\d{1,2}[:：]\d{2}/g, "")
+      .replace(/^[\s，,、:：]+/, "").trim().slice(0, 24);
+    out.push({ id: uid(), title: title || "未命名事项", date, time, location, note: "", isDeadline });
+  }
+  return out;
+}
+
+/* ================= 解析结果编辑 ================= */
+let parsed = [];
+function renderParsed() {
+  $("#parsedWrap").hidden = parsed.length === 0;
+  $("#parsedCount").textContent = parsed.length + " 项";
+  $("#parsedList").innerHTML = parsed.map((e, i) => `
+    <div class="evt" data-i="${i}">
+      <button class="del" data-del="${i}">删除</button>
+      <input class="mini" data-k="title" value="${esc(e.title)}" placeholder="事项">
+      <div class="g3">
+        <input class="mini" type="date" data-k="date" value="${e.date}">
+        <input class="mini" type="time" data-k="time" value="${e.time}">
+      </div>
+      <div class="g">
+        <input class="mini" data-k="location" value="${esc(e.location)}" placeholder="地点（可空）">
+        <select class="mini" data-k="isDeadline">
+          <option value="0"${e.isDeadline ? "" : " selected"}>普通事项</option>
+          <option value="1"${e.isDeadline ? " selected" : ""}>截止事项</option>
+        </select>
+      </div>
+      <div style="margin-top:8px"><input class="mini" data-k="note" value="${esc(e.note)}" placeholder="备注（可空）"></div>
+    </div>`).join("");
+}
+$("#parsedList").addEventListener("input", e => {
+  const t = e.target, evt = t.closest(".evt"); if (!evt) return;
+  const i = +evt.dataset.i, k = t.dataset.k; if (!k) return;
+  parsed[i][k] = k === "isDeadline" ? t.value === "1" : t.value;
+});
+$("#parsedList").addEventListener("click", e => {
+  const b = e.target.closest("[data-del]"); if (!b) return;
+  parsed.splice(+b.dataset.del, 1); renderParsed();
+});
+
+/* ================= 交互 ================= */
+$("#aiBtn").addEventListener("click", async () => {
+  const text = $("#pasteBox").value.trim();
+  if (text.length < 4) return toast("先把群消息粘贴进来");
+  const btn = $("#aiBtn");
+  btn.disabled = true; btn.innerHTML = '<span class="spin"></span>识别中…';
+  try {
+    let list;
+    try { list = await aiParse(text); }
+    catch (err) {
+      console.warn(err);
+      list = ruleParse(text);
+      if (!list.length) throw err;
+      toast("AI 暂时不可用，已用本地规则识别，请核对");
+    }
+    parsed = list;
+    if (!parsed.length) { toast("没识别出事项，试试把时间和地点写清楚"); return; }
+    renderParsed();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    toast("识别到 " + parsed.length + " 项，核对后加入计划");
+  } catch (err) {
+    const msg = (err && (err.message || err.error && err.error.message)) || "识别失败";
+    toast(/login|auth/i.test(msg) ? "需要登录才能用 AI" : "识别失败：" + msg.slice(0, 40), 3000);
+  } finally {
+    btn.disabled = false; btn.textContent = "AI 提取事项";
+  }
+});
+$("#clearParsedBtn").addEventListener("click", () => { parsed = []; renderParsed(); $("#pasteBox").value = ""; });
+$("#saveAllBtn").addEventListener("click", () => {
+  if (!parsed.length) return;
+  parsed.forEach(p => items.push({ ...p, done: false, createdAt: Date.now() }));
+  save(); parsed = []; renderParsed(); $("#pasteBox").value = "";
+  switchTab("plan"); renderPlan();
+  toast("已加入 " + items.length + " 项计划");
+});
+$("#manualBtn").addEventListener("click", () => openEditor(null));
+$("#planList").addEventListener("click", e => {
+  const d = e.target.closest("[data-done]"), ed = e.target.closest("[data-edit]");
+  if (d) {
+    const it = items.find(x => x.id === d.dataset.done);
+    if (it) { it.done = !it.done; save(); renderPlan(); }
+  } else if (ed) {
+    const it = items.find(x => x.id === ed.dataset.edit);
+    if (it) openEditor(it);
+  }
+});
+
+/* ================= 编辑弹层 ================= */
+function openEditor(it) {
+  const cur = it || { id: uid(), title: "", date: today(), time: "", location: "", note: "", isDeadline: false, done: false };
+  const isNew = !it;
+  $("#sheetPanel").innerHTML = `
+    <h3>${isNew ? "新增计划" : "编辑计划"}</h3>
+    <label class="field"><span>事项</span><input id="f_title" value="${esc(cur.title)}" placeholder="如：班会"></label>
+    <div class="row2">
+      <label class="field"><span>日期</span><input id="f_date" type="date" value="${cur.date}"></label>
+      <label class="field"><span>时间（可空）</span><input id="f_time" type="time" value="${cur.time}"></label>
+    </div>
+    <label class="field"><span>地点</span><input id="f_loc" value="${esc(cur.location)}"></label>
+    <label class="field"><span>备注</span><input id="f_note" value="${esc(cur.note)}"></label>
+    <label class="field"><span>类型</span>
+      <select id="f_dl"><option value="0"${cur.isDeadline ? "" : " selected"}>普通事项</option>
+      <option value="1"${cur.isDeadline ? " selected" : ""}>截止事项</option></select></label>
+    <button class="btn" id="f_save">保存</button>
+    ${isNew ? "" : '<button class="btn danger" id="f_del" style="margin-top:10px">删除这条</button>'}
+    <button class="btn ghost" id="f_cancel" style="margin-top:10px">取消</button>`;
+  $("#sheet").classList.add("on");
+  $("#f_save").onclick = () => {
+    const val = {
+      title: $("#f_title").value.trim() || "未命名事项",
+      date: $("#f_date").value || today(),
+      time: $("#f_time").value || "",
+      location: $("#f_loc").value.trim(),
+      note: $("#f_note").value.trim(),
+      isDeadline: $("#f_dl").value === "1"
+    };
+    if (isNew) items.push({ ...cur, ...val });
+    else Object.assign(cur, val);
+    save(); closeSheet(); renderPlan(); toast("已保存");
+  };
+  $("#f_cancel").onclick = closeSheet;
+  const del = $("#f_del");
+  if (del) del.onclick = () => {
+    items = items.filter(x => x.id !== cur.id); save(); closeSheet(); renderPlan(); toast("已删除");
+  };
+}
+function closeSheet() { $("#sheet").classList.remove("on"); }
+$("#sheet").addEventListener("click", e => { if (e.target.classList.contains("mask")) closeSheet(); });
+
+/* ================= ICS 导出 ================= */
+function fold(line) {
+  const bytes = new TextEncoder().encode(line);
+  if (bytes.length <= 73) return line;
+  let out = [], cur = "", len = 0;
+  for (const ch of line) {
+    const n = new TextEncoder().encode(ch).length;
+    if (len + n > 72) { out.push(cur); cur = " " + ch; len = 1 + n; }
+    else { cur += ch; len += n; }
+  }
+  out.push(cur);
+  return out.join("\r\n");
+}
+function icsEsc(s) { return String(s || "").replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n"); }
+function buildICS(list) {
+  const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+  const L = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Plan Reminder//CN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
+    "X-WR-CALNAME:我的计划", "X-WR-TIMEZONE:Asia/Shanghai",
+    "BEGIN:VTIMEZONE", "TZID:Asia/Shanghai", "BEGIN:STANDARD", "DTSTART:19700101T000000",
+    "TZOFFSETFROM:+0800", "TZOFFSETTO:+0800", "TZNAME:CST", "END:STANDARD", "END:VTIMEZONE"];
+  for (const it of list) {
+    const tm = it.time || "09:00";
+    const [hh, mm] = tm.split(":").map(Number);
+    const endH = pad(Math.min(23, hh + 1));
+    const d = it.date.replace(/-/g, "");
+    L.push("BEGIN:VEVENT");
+    L.push("UID:" + (it.id || uid()) + "@plan-reminder");
+    L.push("DTSTAMP:" + stamp);
+    L.push("DTSTART;TZID=Asia/Shanghai:" + d + "T" + pad(hh) + pad(mm) + "00");
+    L.push("DTEND;TZID=Asia/Shanghai:" + d + "T" + endH + pad(mm) + "00");
+    L.push("SUMMARY:" + icsEsc((it.isDeadline ? "【截止】" : "") + it.title));
+    if (it.location) L.push("LOCATION:" + icsEsc(it.location));
+    const desc = [it.isDeadline ? "截止事项" : "计划事项", it.note || "", "来源：计划提醒"].filter(Boolean).join("\n");
+    L.push("DESCRIPTION:" + icsEsc(desc));
+    L.push("BEGIN:VALARM", "TRIGGER:-P1D", "ACTION:DISPLAY", "DESCRIPTION:明天有安排：" + icsEsc(it.title), "END:VALARM");
+    L.push("BEGIN:VALARM", "TRIGGER:-PT1H", "ACTION:DISPLAY", "DESCRIPTION:1 小时后：" + icsEsc(it.title), "END:VALARM");
+    L.push("END:VEVENT");
+  }
+  L.push("END:VCALENDAR");
+  return L.map(fold).join("\r\n") + "\r\n";
+}
+$("#icsBtn").addEventListener("click", () => {
+  if (!items.length) return toast("还没有计划可以导出");
+  const blob = new Blob([buildICS(items)], { type: "text/calendar;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "我的计划.ics";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 8000);
+  toast("已导出，点开文件即可添加到日历");
+});
+
+/* ================= 备份 / 恢复 ================= */
+$("#backupBtn").addEventListener("click", () => {
+  const blob = new Blob([JSON.stringify({ v: 1, exportedAt: new Date().toISOString(), items }, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = "计划备份-" + today() + ".json";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 8000);
+  toast("已备份");
+});
+$("#restoreBtn").addEventListener("click", () => $("#restoreFile").click());
+$("#restoreFile").addEventListener("change", e => {
+  const f = e.target.files[0]; if (!f) return;
+  const r = new FileReader();
+  r.onload = () => {
+    try {
+      const obj = JSON.parse(r.result);
+      const arr = Array.isArray(obj) ? obj : obj.items;
+      if (!Array.isArray(arr)) throw new Error("格式不对");
+      const ids = new Set(items.map(x => x.id));
+      let n = 0;
+      arr.forEach(x => { if (!ids.has(x.id)) { items.push(x); n++; } });
+      save(); renderPlan(); toast("已导入 " + n + " 项");
+    } catch (err) { toast("恢复失败：" + err.message); }
+  };
+  r.readAsText(f);
+});
+
+/* ================= 标签切换 ================= */
+function switchTab(name) {
+  document.querySelectorAll("nav.tabbar button").forEach(b => b.classList.toggle("on", b.dataset.tab === name));
+  ["plan", "add", "set"].forEach(n => { $("#tab-" + n).hidden = n !== name; });
+  if (name === "plan") renderPlan();
+}
+document.querySelectorAll("nav.tabbar button").forEach(b => {
+  b.addEventListener("click", () => switchTab(b.dataset.tab));
+});
+
+/* ================= 启动 ================= */
+load();
+const now = new Date();
+$("#todayLabel").textContent = (now.getMonth() + 1) + "月" + now.getDate() + "日 " + WD[now.getDay()];
+renderPlan();
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+</script>
+</body>
+</html>
