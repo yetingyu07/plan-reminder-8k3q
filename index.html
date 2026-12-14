@@ -399,6 +399,31 @@ function load() {
   if (!Array.isArray(items)) items = [];
 }
 function save() { localStorage.setItem(KEY, JSON.stringify(items)); queueSync(); }
+/* 一次性修正老数据的来源：以前多图导入会把 QQ 记成微信、把慕课的 App 记丢（只剩课程名）。
+   只改「应用为空 / 微信↔QQ 互串 / 本机确定认成别的」这几种明显错的，手动改过来源的不动 */
+function repairSources() {
+  const FLAG = "plan_srcfix_v27";
+  try { if (localStorage.getItem(FLAG) === "1") return 0; } catch (e) { return 0; }
+  let n = 0;
+  const PLAT = /^(微信|QQ|中国大学MOOC|慕课|课堂派|学习通|雨课堂|智慧树|知到|批改网|邮件|短信)$/;
+  (items || []).forEach(it => {
+    if (!it || it.srcManual || !it.raw) return;
+    const g = guessSource(it.raw);
+    if (!g.app) return;
+    const s = it.src || {}, cur = s.app || "";
+    const chatSwap = (cur === "微信" || cur === "QQ") && (g.app === "微信" || g.app === "QQ") && g.app !== cur;
+    const better = !cur || chatSwap || (g.appSure && g.app !== cur);
+    const realGrp = (g.group && !g._grpFallback) ? g.group : "";
+    const ns = Object.assign({}, s);
+    let ch = false;
+    if (better && g.app !== cur) { ns.app = g.app; ch = true; }
+    if (realGrp && ns.group !== realGrp && (!s.group || PLAT.test(s.group))) { ns.group = realGrp; ch = true; }
+    if (ch) { it.src = ns; n++; }
+  });
+  if (n) save();
+  try { localStorage.setItem(FLAG, "1"); } catch (e) {}
+  return n;
+}
 function sortItems(a, b) { return (a.date + (a.time || "99:99")).localeCompare(b.date + (b.time || "99:99")); }
 
 /* ================= 计划列表 ================= */
@@ -539,15 +564,26 @@ function appEmoji(name) {
   const r = APP_RULES.find(x => x.app === name);
   return r ? r.emoji : "📷";
 }
+function appShort(name) {
+  if (!name) return "";
+  if (name === "中国大学MOOC") return "慕课";
+  if (name === "智慧树") return "知到";
+  return name;
+}
 function srcChip(it) {
   const s = it.src || {};
   if (!(s.app || s.group || s.sender || s.postedAt || it.raw)) return "";
   let lab = "";
-  const g = s.group || "", a = s.app || "";
-  if (a && g && g !== a && g.indexOf(a) < 0) lab = a + " · " + g;
-  else lab = g || a || "来源";
+  const g = s.group || "", a = s.app || "", aS = appShort(a);
+  if (a && g && g !== a && g.indexOf(a) < 0) {
+    /* 应用名优先显示（慕课 / QQ / 微信…），课程名或群名跟在后面，太长就截断群名而不是截断应用名 */
+    const restMax = Math.max(4, 16 - aS.length - 3);
+    lab = aS + " · " + (g.length > restMax ? g.slice(0, restMax) + "…" : g);
+  } else {
+    lab = aS || g || "来源";
+  }
   const open = expanded.has(it.id);
-  return '<button class="tag src" data-src="' + it.id + '">' + appEmoji(s.app) + ' ' + esc(lab.slice(0, 16)) + (open ? " ▴" : "") + '</button>';
+  return '<button class="tag src" data-src="' + it.id + '">' + appEmoji(s.app) + ' ' + esc(lab) + (open ? " ▴" : "") + '</button>';
 }
 function srcBox(it) {
   const s = it.src || {};
@@ -602,9 +638,11 @@ const PLAT_NAMES = ["中国大学MOOC", "超星学习通", "课堂派", "学习�
 const APP_RULES = [
   { app: "微信", emoji: "💬", strong: ["文件传输助手", "订阅号", "朋友圈", "按住 说话", "聊天信息", "微信团队", "服务通知", "群聊的聊天记录", "拍了拍", "转账",
       "通讯录", "按住 转文字", "微信支付", "公众号", "服务号"],
-    weak: ["微信", "撤回了一条消息", "语音通话", "群公告", "@所有人", "红包", "发现"] },
+    weak: ["微信", "撤回了一条消息", "语音通话", "群公告", "@所有人", "红包"] },
   { app: "QQ", emoji: "🐧", strong: ["厘米秀", "QQ群", "群文件", "看点", "QQ空间", "手机QQ", "我的QQ", "@全体成员", "群名片", "QQ等级",
       "加入黑名单", "加为好友", "闲聊水花", "确认收到", "频道", "联系人"],
+    /* QQ 群聊里「群主 xxx」「管理员 xxx 手机号」是单独一行的，微信不会这么显示 */
+    re: [/^[^\S\n]*(?:群主|群管理员|管理员)[^\S\n]+(?![:：])\S[^\n]{1,24}$/m],
     weak: ["qq", "@qq.com", "撤回了一条消息", "群公告", "在线", "群应用", "管理员", "群主", "群聊", "来自", "动态", "已登录"] },
   { app: "课堂派", emoji: "📚", lit: ["课堂派", "ketanpai"],
     strong: ["加课码", "已加课", "允许超时提交", "互动课件", "错题集", "学习分析", "个人作业", "课程内容", "置顶课程", "我协助的", "发表评论", "更新提交", "作业详情", "已批改"],
@@ -641,14 +679,20 @@ const APP_RULES = [
 function guessApp(text) {
   const raw = String(text || "");
   if (!raw.trim()) return { app: "", emoji: "📷", sure: false, tops: [] };
-  /* 大小写都试一遍：QQ / qq、QQ邮箱 / qq邮箱、QQ.com */
+  /* 大小写都试一遍：QQ / qq、QQ邮箱 / qq邮箱、QQ.com；再备一份去掉空格的，OCR 把「@全体成员」拆开也能命中 */
   const hay = raw + "\n" + raw.toLowerCase();
+  const flat = raw.replace(/[ \t\u3000\u00a0]+/g, "") + "\n" + raw.toLowerCase().replace(/[ \t\u3000\u00a0]+/g, "");
+  const at = k => {
+    let i = hay.indexOf(k);
+    if (i < 0) i = flat.indexOf(String(k).replace(/\s+/g, ""));
+    return i;
+  };
   const scored = [];
   for (const r of APP_RULES) {
     let score = 0, first = 1e9, hard = false;
-    for (const k of (r.lit || [])) { const i = hay.indexOf(k); if (i >= 0) { score += 10; hard = true; if (i < first) first = i; } }
-    for (const k of (r.strong || [])) { const i = hay.indexOf(k); if (i >= 0) { score += 3; hard = true; if (i < first) first = i; } }
-    for (const k of (r.weak || [])) { const i = hay.indexOf(k); if (i >= 0) { score += 1; if (i < first) first = i; } }
+    for (const k of (r.lit || [])) { const i = at(k); if (i >= 0) { score += 10; hard = true; if (i < first) first = i; } }
+    for (const k of (r.strong || [])) { const i = at(k); if (i >= 0) { score += 3; hard = true; if (i < first) first = i; } }
+    for (const k of (r.weak || [])) { const i = at(k); if (i >= 0) { score += 1; if (i < first) first = i; } }
     for (const rx of (r.re || [])) { const m4 = hay.match(rx); if (m4) { score += 3; hard = true; const i = hay.indexOf(m4[0]); if (i >= 0 && i < first) first = i; } }
     if (!score) continue;
     if (r.strict && !hard) continue;      /* 平台类应用必须有硬证据（字面名或专属词），光靠“作业/课件”不算 */
@@ -747,11 +791,16 @@ function guessSource(text) {
       out.group = p; break;
     }
   }
-  /* 聊天窗口标题：「1 毛中特 机器人251-253 自255(119)」「静园拼豆(17)」——括号里是人数 */
+  /* 聊天窗口标题：「1 毛中特 机器人251-253 自255(119)」「静园拼豆(17)」——括号里是人数
+     OCR 常把返回键/返回箭头粘在前面（「《 1 团支书群(33)」），尾部还可能带上菜单图标读出的杂字 */
   if (!out.group) {
     for (const ln of raw.split(/\n/).slice(0, 3)) {
-      const m2 = ln.match(/^\s*(?:\d{1,3}\s+)?(.{2,26}?)\s*[\(（]\s*\d{1,4}\s*[\)）]\s*$/);
-      if (m2 && !/^\d+$/.test(m2[1])) { out.group = m2[1].trim().slice(0, 24); break; }
+      const clean = ln.replace(/^[\s《<‹«“”"'·•\-—>]+/, "");
+      const m2 = clean.match(/^(?:\d{1,3}\s+)?([^\n\(（]{2,26}?)\s*[\(（]\s*(\d{1,4})\s*[\)）]/);
+      if (m2 && !/^\d+$/.test(m2[1]) && !/^[A-Za-z]$/.test(m2[1])) {
+        const gname = tidyName(m2[1]);
+        if (gname.length >= 2) { out.group = gname.slice(0, 24); break; }
+      }
     }
   }
   if (!out.group && ga.app === "短信") {
@@ -766,7 +815,22 @@ function guessSource(text) {
     if (mc && !/^\d/.test(mc[1]) && !/我的课程|查看全部|搜索|公告|全部课程|精品内容/.test(mc[1]))
       out.group = mc[1].replace(/\s+/g, " ").trim();
   }
-  if (!out.group && ga.app && !/^(邮件|短信)$/.test(ga.app)) out.group = ga.app;
+  /* 课程页顶部标题兜底：OCR 读出来常是「《 ”大学物理一-电磁学」，下一行是「公告 课件 考核 讨论」这种标签栏 */
+  if (!out.group && /^(智慧树|中国大学MOOC|慕课|学习通|课堂派|雨课堂|批改网)$/.test(ga.app || "")) {
+    const ls = raw.split(/\n/).map(s => s.trim()).filter(Boolean).slice(0, 8);
+    for (let i = 0; i < ls.length; i++) {
+      const cur = ls[i].replace(/^[\s《<‹«“”"'·•\-—>]+/, "").replace(/\s+/g, "")
+        .replace(/[》>”"']+$/, "").replace(/[。…\.,，、;；:：]+$/g, "").trim();
+      if (cur.length < 4 || cur.length > 26) continue;
+      if (/^\d/.test(cur) || /公告|课件|考核|讨论|测验与作业|总分|截止|得分|成绩|进入|登录|首页|我的|搜索|目录|资料/.test(cur)) continue;
+      const nxt = ls[i + 1] || "";
+      if (/公告|课件|考核|讨论|测验与作业|考试|目录|资料/.test(nxt)) {
+        out.group = cur.replace(/一-/g, "——").replace(/([\u4e00-\u9fa5])-{1,2}([\u4e00-\u9fa5])/g, "$1——$2").slice(0, 24);
+        break;
+      }
+    }
+  }
+  if (!out.group && ga.app && !/^(邮件|短信)$/.test(ga.app)) { out.group = ga.app; out._grpFallback = true; }
   /* 发送人：行首「昵称：」，或 QQ 群那种「管理员 群名片」，排除时间、平台名、字段名 */
   const lines = raw.split(/\n/).slice(0, 18);
   const badName = /^(\d|课|作业|实验|通知|截止|时间|地点|内容|备注|发布|发送|来源|群|班|科目|课程|辅导员|班主任|老师|附件|主题|文件|要求|说明|注意|收件|发件|抄送|全体|得分|成绩|总分|分数|满分|批改|公布|提交|进入|立即|状态|类型|评阅|互评|剩余)/;
@@ -1333,12 +1397,15 @@ function currentGuess() {
    —— 否则同时导慕课 + QQ 群，QQ 的事项会被标成「中国大学MOOC · 团支书群」这种混合来源 */
 function mergedSrc(p) {
   const s = (p && p.src) || {};
+  /* 手动改过来源的，一律以你改的为准 */
+  if (p && p.srcManual) return { app: s.app || "", group: s.group || "", sender: s.sender || "", postedAt: s.postedAt || "" };
   const mine = (p && p.raw) ? guessSource(p.raw) : { app: "", group: "", sender: "", postedAt: "" };
+  const grp = (mine.group && !mine._grpFallback) ? mine.group : (s.group || mine.group || "");
   return {
-    app: s.app || mine.app || "",
-    group: s.group || mine.group || "",
-    sender: s.sender || mine.sender || "",
-    postedAt: s.postedAt || mine.postedAt || ""
+    app: mine.app || s.app || "",
+    group: grp,
+    sender: mine.sender || s.sender || "",
+    postedAt: mine.postedAt || s.postedAt || ""
   };
 }
 function candOf(e) {
@@ -1768,13 +1835,16 @@ function openEditor(it, focusSrc) {
       note: $("#f_note").value.trim(),
       isDeadline: $("#f_dl").value === "1",
       src: {
-        app: $("#f_app").value,
+        app: ($("#f_app").value === "知到" ? "智慧树" : $("#f_app").value),
         group: $("#f_grp").value.trim().slice(0, 30),
         sender: $("#f_snd").value.trim().slice(0, 20),
         postedAt: $("#f_post").value.trim().slice(0, 30),
         importedAt: s0.importedAt || ""
       }
     };
+    const srcTouched = val.src.app !== (s0.app || "") || val.src.group !== (s0.group || "")
+      || val.src.sender !== (s0.sender || "") || val.src.postedAt !== (s0.postedAt || "");
+    if (srcTouched) val.srcManual = true;
     if (isNew) {
       const cand = { ...cur, ...val };
       /* 名字像 / 来源像 → 不自动处理，先问你 */
@@ -2302,10 +2372,13 @@ function appendParsed(list, meta) {
   let dup = 0, merged = 0;
   for (const e of list) {
     const s0 = e.src || {};
-    /* 来源以「这张图自己的原文」算出来的为准；AI 给的只做兜底，避免多张图之间串来源 */
-    const app = g.appSure ? (g.app || s0.app) : (s0.app || g.app);
+    /* 来源优先用「这张图自己的原文」算出来的结果（本机规则比 AI 更稳，AI 只在本地什么都没认出来时兜底）；
+       群名：本机没读到真群名（只是拿 App 名兜底）时才用 AI 给的，避免把真正的群名丢掉 */
+    const app = g.app || s0.app || "";
+    const grp = (g.group && !g._grpFallback) ? g.group : (s0.group || g.group || "");
     e.src = {
-      app: app || "", group: g.group || s0.group || "",
+      app: app,
+      group: grp,
       sender: g.sender || s0.sender || "", postedAt: g.postedAt || s0.postedAt || ""
     };
     e.raw = meta.text;
@@ -2361,6 +2434,7 @@ $("#ocrPick").addEventListener("click", e => {
     it.src = it.src || {};
     it.src.app = app;
     it._srcLock = true;
+    it.srcManual = true;
     n++;
   });
   Array.from(b.parentNode.querySelectorAll("button")).forEach(x => x.classList.toggle("on", x === b));
@@ -2432,7 +2506,7 @@ $("#ocrFile").addEventListener("change", async e => {
 });
 
 /* ================= 版本与更新 ================= */
-const BUILD = "2026-12-14.26";
+const BUILD = "2026-12-14.27";
 (function paintBuild() {
   const el = $("#buildLabel"), vt = $("#verText");
   if (el) el.textContent = "版本 " + BUILD;
@@ -2463,9 +2537,11 @@ $("#updBtn").addEventListener("click", async () => {
 
 /* ================= 启动 ================= */
 load();
+const fixedSrcN = repairSources();
 const now = new Date();
 $("#todayLabel").textContent = (now.getMonth() + 1) + "月" + now.getDate() + "日 " + WD[now.getDay()];
 renderPlan();
+if (fixedSrcN) toast("已按原始消息自动修正 " + fixedSrcN + " 条来源", 4200);
 paintDs();
 paintPush();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
