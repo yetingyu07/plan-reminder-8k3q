@@ -186,9 +186,21 @@ nav.tabbar svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width
     </div>
 
     <div class="card">
-      <div class="group-title" style="margin-top:0"><b>网页推送（可选）</b></div>
-      <p class="hint">开启后，即使不开日历，手机也会在事件前 1 天 / 前 1 小时收到通知。需要先把本页“添加到主屏幕”。</p>
-      <button class="btn ghost" id="pushBtn" style="margin-top:10px" disabled>推送服务未启用（下一步开放）</button>
+      <div class="group-title" style="margin-top:0"><b>到点推送（不用再导入日历）</b></div>
+      <p class="hint">开启后，计划一加进列表就会自动同步到云端定时器，到点直接弹通知到手机，不用每次导出 .ics。前提：iOS 16.4 以上，并且是用「添加到主屏幕」后的图标打开的。</p>
+      <p class="hint" id="pushState" style="margin-top:10px">检查中…</p>
+      <button class="btn" id="pushBtn" style="margin-top:10px">开启到点推送</button>
+      <button class="btn ghost" id="pushTest" style="margin-top:8px">发一条测试推送（需先开启）</button>
+
+      <div style="border-top:1px dashed var(--line);margin:16px 0 12px"></div>
+      <p class="hint">同步需要一枚只对这个仓库有写权限的 token，只填一次，存在本机。免费，不会额外耗流量或电量（每次保存只上传几 KB）。</p>
+      <label class="field" style="margin-top:8px"><span>GitHub Token</span>
+        <input id="ghToken" type="password" placeholder="github_pat_ 或 ghp_ 开头" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+      <div class="row2" style="margin-top:10px">
+        <button class="btn" id="syncBtn">保存并立即同步</button>
+        <button class="btn ghost" id="syncOffBtn">关闭自动同步</button>
+      </div>
+      <p class="hint" id="syncState" style="margin-top:8px"></p>
     </div>
 
     <div class="card">
@@ -280,7 +292,7 @@ function load() {
   try { const raw = localStorage.getItem(KEY); items = raw ? JSON.parse(raw) : []; } catch { items = []; }
   if (!Array.isArray(items)) items = [];
 }
-function save() { localStorage.setItem(KEY, JSON.stringify(items)); }
+function save() { localStorage.setItem(KEY, JSON.stringify(items)); queueSync(); }
 function sortItems(a, b) { return (a.date + (a.time || "99:99")).localeCompare(b.date + (b.time || "99:99")); }
 
 /* ================= 计划列表 ================= */
@@ -390,7 +402,7 @@ function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "
 /* ================= AI 提取 ================= */
 /* ================= DeepSeek（可选 AI 通道） ================= */
 const CFG_KEY = "plan_cfg_v1";
-let cfg = { dsKey: "", dsModel: "deepseek-chat", remind: { d1: true, h2: false, h1: true, m30: false, m10: true, m0: false } };
+let cfg = { dsKey: "", dsModel: "deepseek-chat", ghToken: "", pushOn: false, lastSync: 0, sub: null, remind: { d1: true, h2: false, h1: true, m30: false, m10: true, m0: false } };
 try { Object.assign(cfg, JSON.parse(localStorage.getItem(CFG_KEY) || "{}")); } catch (e) {}
 /* 老版本没存 remind 或字段不全时，补齐一次；之后以用户勾选为准 */
 cfg.remind = Object.assign({}, { d1: true, h2: false, h1: true, m30: false, m10: true, m0: false },
@@ -902,8 +914,187 @@ document.querySelectorAll("nav.tabbar button").forEach(b => {
   b.addEventListener("click", () => switchTab(b.dataset.tab));
 });
 
+/* ================= 到点推送（Web Push + GitHub 定时器） ================= */
+const VAPID_PUB = "BBIyQHVOoobFj3Z-ONLbDf8B9lj5JwjRz4dMSzfo_OCmcgmODFHqcfiGTDUZqFDAtJUEwWMwtvolBZ1HquK9TzQ";
+const GH_REPO = "yetingyu07/plan-reminder-8k3q";
+const GH_BRANCH = "main";
+const GH_API = "https://api.github.com/repos/" + GH_REPO;
+
+function standalone() {
+  return (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
+}
+function pushSupport() {
+  if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) return false;
+  return true;
+}
+function b64ToBytes(s) {
+  const t = String(s).replace(/-/g, "+").replace(/_/g, "/");
+  const raw = atob(t + "===".slice((t.length + 3) % 4));
+  const out = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+  return out;
+}
+function b64utf8(str) {
+  const bytes = new TextEncoder().encode(str);
+  let s = "";
+  bytes.forEach(b => { s += String.fromCharCode(b); });
+  return btoa(s);
+}
+let pushSub = null;
+async function currentSub() {
+  if (pushSub) return pushSub;
+  if (cfg.sub && cfg.sub.endpoint) return cfg.sub;
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    pushSub = await reg.pushManager.getSubscription();
+  } catch (e) { pushSub = null; }
+  return pushSub || cfg.sub || null;
+}
+
+function paintPush() {
+  const st = $("#pushState"); if (!st) return;
+  const tk = $("#ghToken"); if (tk) tk.value = cfg.ghToken || "";
+  const ss = $("#syncState");
+  const set = (t, c) => { st.textContent = t; st.style.color = c || "var(--muted)"; };
+  if (!pushSupport()) {
+    set("这个浏览器不支持网页推送（需要 iOS 16.4 以上）。上面的「导出到日历」同样能到点提醒，可以继续用。");
+    return;
+  }
+  if (!standalone()) {
+    set("现在是在 Safari 页面里打开的。请点「分享 → 添加到主屏幕」，再从桌面图标进来开启（iOS 的规定）。", "var(--warn)");
+  } else if (Notification.permission === "denied") {
+    set("通知权限被拒绝了。去 iPhone 设置 → 通知 → 计划提醒，把「允许通知」打开。", "var(--danger)");
+  } else {
+    currentSub().then(s => {
+      if (s && cfg.pushOn) set("✅ 推送已开启，计划一到列表就会自动同步，到点弹通知。", "var(--ok)");
+      else if (s) set("订阅已存在，但还没启用。点下面按钮启用。");
+      else set("还没开启。点下面按钮，允许通知即可。");
+    });
+  }
+  if (ss) {
+    ss.textContent = cfg.lastSync
+      ? "上次同步：" + new Date(cfg.lastSync).toLocaleString("zh-CN", { hour12: false }) + (cfg.ghToken ? "" : "（token 已清空）")
+      : (cfg.ghToken ? "还没同步过，保存一次就会自动上传。" : "示例：粘贴 token 后点「保存并立即同步」。");
+  }
+}
+
+async function enablePush() {
+  const btn = $("#pushBtn");
+  btn.disabled = true; btn.textContent = "开启中…";
+  try {
+    if (!pushSupport()) throw new Error("这个浏览器不支持网页推送（需要 iOS 16.4 以上）");
+    if (!standalone()) throw new Error("请先「添加到主屏幕」，从桌面图标打开本页再来开启");
+    const perm = await Notification.requestPermission();
+    if (perm !== "granted") throw new Error("没拿到通知权限：设置 → 通知 → 计划提醒，打开允许通知");
+    const reg = await navigator.serviceWorker.ready;
+    let s = await reg.pushManager.getSubscription();
+    if (!s) s = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(VAPID_PUB) });
+    pushSub = s; cfg.sub = s.toJSON(); cfg.pushOn = true; saveCfg();
+    paintPush();
+    toast(cfg.ghToken ? "已开启，正在同步计划…" : "已开启。再填入 token 就能自动同步", 3200);
+    if (cfg.ghToken) syncPush(true);
+  } catch (e) {
+    toast(String((e && e.message) || e).slice(0, 90), 4200);
+  } finally {
+    btn.disabled = false; btn.textContent = "开启到点推送";
+  }
+}
+
+function remindMinutes() { return REMINDS.filter(r => rmOn(r.key)).map(r => r.min); }
+function syncPayload() {
+  const now = Date.now();
+  const mins = remindMinutes();
+  const evs = items.filter(it => !it.done).map(it => ({
+    id: it.id, title: it.title, date: it.date, time: it.time || "",
+    location: it.location || "", isDeadline: !!it.isDeadline, reminders: mins
+  })).filter(e => {
+    const t = Date.parse(e.date + "T" + (e.time || (e.isDeadline ? "23:59" : "09:00")) + ":00+08:00");
+    return Number.isFinite(t) && t > now - 6 * 3600 * 1000;
+  });
+  const sub = (pushSub && pushSub.toJSON) ? pushSub.toJSON() : cfg.sub;
+  return { updatedAt: now, subs: sub ? [sub] : [], events: evs };
+}
+function ghHeaders() {
+  return {
+    "Authorization": "Bearer " + String(cfg.ghToken || "").trim(),
+    "Accept": "application/vnd.github+json",
+    "Content-Type": "application/json"
+  };
+}
+async function ghGet(path) {
+  const r = await fetch(GH_API + "/contents/" + path + "?t=" + Date.now(), { headers: ghHeaders(), cache: "no-store" });
+  if (r.status === 404) return null;
+  if (r.status === 401) throw new Error("token 无效或已过期（401）");
+  if (!r.ok) throw new Error("读取失败 " + r.status);
+  return await r.json();
+}
+async function ghPut(path, obj, msg) {
+  let sha = null;
+  try { const cur = await ghGet(path); sha = cur && cur.sha; } catch (e) { /* 拿不到就按新建处理 */ }
+  const body = { message: msg, content: b64utf8(JSON.stringify(obj, null, 2) + "\n"), branch: GH_BRANCH };
+  if (sha) body.sha = sha;
+  const r = await fetch(GH_API + "/contents/" + path, { method: "PUT", headers: ghHeaders(), body: JSON.stringify(body) });
+  if (!r.ok) {
+    let d = "";
+    try { const j = await r.json(); d = j.message || ""; } catch (e) {}
+    if (r.status === 401) throw new Error("token 无效或已过期（401）");
+    throw new Error("写入失败 " + r.status + (d ? "：" + d : ""));
+  }
+  return true;
+}
+async function syncPush(manual) {
+  if (!cfg.ghToken) { if (manual) toast("先填入 GitHub Token"); return false; }
+  const payload = syncPayload();
+  if (!payload.subs.length) { if (manual) toast("先点「开启到点推送」"); return false; }
+  try {
+    await ghPut("push.json", payload, "计划同步 " + new Date().toISOString().slice(0, 16).replace("T", " "));
+    cfg.lastSync = Date.now(); saveCfg(); paintPush();
+    if (manual) toast("已同步 " + payload.events.length + " 条计划，到点会推送");
+    return true;
+  } catch (e) {
+    if (manual) toast("同步失败：" + String((e && e.message) || e).slice(0, 80), 4400);
+    return false;
+  }
+}
+let syncTimer;
+function queueSync() {
+  if (!cfg.ghToken || !cfg.pushOn) return;
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => syncPush(false), 2500);
+}
+async function testPush() {
+  if (!cfg.ghToken) return toast("先填入 GitHub Token");
+  if (!cfg.pushOn) return toast("先点「开启到点推送」");
+  try {
+    await syncPush(false);
+    const r = await fetch(GH_API + "/actions/workflows/remind.yml/dispatches", {
+      method: "POST", headers: ghHeaders(),
+      body: JSON.stringify({ ref: GH_BRANCH, inputs: { test: "true" } })
+    });
+    if (r.status === 204) toast("已提交，1-2 分钟内会收到测试通知", 3600);
+    else if (r.status === 401) toast("token 无效（401）", 3600);
+    else if (r.status === 403 || r.status === 404) toast("token 权限不足：需要对这个仓库的 Contents + Actions 写权限", 4600);
+    else toast("触发失败 " + r.status, 3600);
+  } catch (e) {
+    toast("触发失败：" + String((e && e.message) || e).slice(0, 70), 4000);
+  }
+}
+
+$("#pushBtn").addEventListener("click", enablePush);
+$("#pushTest").addEventListener("click", testPush);
+$("#syncBtn").addEventListener("click", () => {
+  cfg.ghToken = $("#ghToken").value.trim();
+  saveCfg(); paintPush();
+  if (!cfg.ghToken) return toast("token 是空的");
+  syncPush(true);
+});
+$("#syncOffBtn").addEventListener("click", () => {
+  cfg.ghToken = ""; cfg.pushOn = false; cfg.lastSync = 0; saveCfg(); paintPush();
+  toast("已关闭自动同步（已发出去的计划提醒会继续到点弹出）", 3600);
+});
+
 /* ================= 版本与更新 ================= */
-const BUILD = "2026-12-14.8";
+const BUILD = "2026-12-14.9";
 (function paintBuild() {
   const el = $("#buildLabel"), vt = $("#verText");
   if (el) el.textContent = "版本 " + BUILD;
@@ -938,7 +1129,23 @@ const now = new Date();
 $("#todayLabel").textContent = (now.getMonth() + 1) + "月" + now.getDate() + "日 " + WD[now.getDay()];
 renderPlan();
 paintDs();
+paintPush();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+
+/* 微信/快捷指令等外部入口：?add=<内容> 直接填进来并自动提取 */
+(function handleAddParam() {
+  let raw = "";
+  try { raw = new URLSearchParams(location.search).get("add") || ""; } catch (e) { raw = ""; }
+  if (!raw.trim()) return;
+  const text = raw.trim();
+  try { history.replaceState(null, "", location.pathname); } catch (e) {}
+  setTimeout(() => {
+    $("#pasteBox").value = text;
+    switchTab("add");
+    toast("已收到外部内容，正在识别…", 1800);
+    setTimeout(() => $("#aiBtn").click(), 300);
+  }, 200);
+})();
 </script>
 </body>
 </html>
