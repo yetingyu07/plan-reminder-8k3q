@@ -595,20 +595,29 @@ const PLAT_NAMES = ["中国大学MOOC", "超星学习通", "课堂派", "学习�
    strong = 强特征 +3；weak = 弱特征 +1（课件/作业/讨论区 这种太通用，凑够 min 才算） */
 const APP_RULES = [
   { app: "微信", emoji: "💬", strong: ["文件传输助手", "订阅号", "朋友圈", "按住 说话", "聊天信息", "微信团队", "服务通知", "群聊的聊天记录", "拍了拍", "转账"], weak: ["微信", "撤回了一条消息", "语音通话", "群公告", "@所有人"] },
-  { app: "QQ", emoji: "🐧", strong: ["厘米秀", "QQ群", "群文件", "看点", "QQ空间", "手机QQ", "我的QQ", "@全体成员", "群名片", "QQ等级"], weak: ["qq", "@qq.com", "撤回了一条消息", "群公告", "在线", "群应用", "管理员", "群主", "群聊"] },
-  { app: "课堂派", emoji: "📚", lit: ["课堂派"], weak: ["考勤", "课件", "讨论区", "题库", "作业", "测验"], min: 4 },
-  { app: "学习通", emoji: "📖", lit: ["学习通", "超星"], weak: ["签到", "章节", "考试", "作业", "讨论"], min: 4 },
-  { app: "雨课堂", emoji: "🌧", lit: ["雨课堂"], weak: ["弹幕", "随堂练习", "扫码签到", "投票"], min: 4 },
+  { app: "QQ", emoji: "🐧", strong: ["厘米秀", "QQ群", "群文件", "看点", "QQ空间", "手机QQ", "我的QQ", "@全体成员", "群名片", "QQ等级",
+      "加入黑名单", "加为好友", "闲聊水花", "确认收到", "已登录", "频道", "联系人", "动态"],
+    weak: ["qq", "@qq.com", "撤回了一条消息", "群公告", "在线", "群应用", "管理员", "群主", "群聊", "来自"] },
+  { app: "课堂派", emoji: "📚", lit: ["课堂派", "ketanpai"],
+    strong: ["加课码", "已加课", "允许超时提交", "互动课件", "错题集", "学习分析", "个人作业", "课程内容", "置顶课程", "我协助的", "发表评论", "更新提交", "作业详情", "已批改"],
+    weak: ["考勤", "课件", "讨论区", "题库", "作业", "测验", "测试", "资料", "目录", "已提交", "已结束"], min: 4, strict: true },
+  { app: "学习通", emoji: "📖", lit: ["学习通", "超星", "chaoxing"],
+    strong: ["任务点", "章节测验", "学习进度", "签到码", "课程章节", "超星尔雅"],
+    weak: ["签到", "章节", "考试", "作业", "讨论", "通知", "课程"], min: 4, strict: true },
+  { app: "雨课堂", emoji: "🌧", lit: ["雨课堂", "yuketang"],
+    strong: ["随堂练习", "扫码签到", "弹幕", "课堂红包"], weak: ["投票", "课件"], min: 4, strict: true },
   { app: "中国大学MOOC", emoji: "🎓", lit: ["中国大学MOOC", "中国大学mooc", "icourse163", "慕课网", "imooc", "学堂在线"],
     strong: ["测验与作业", "单元测验", "进入测验", "进入作业", "进入考试", "学生互评", "批改方式", "有效测验成绩",
       "查看答卷", "再次测验", "测验限时", "题目数量", "提交次数", "SPOC学校专有课程", "小慕", "练习室", "已学"],
     weak: ["慕课", "MOOC", "互评", "考核", "总评", "单元作业", "讨论区", "课件", "公告", "讨论", "学分", "参加", "得分", "小节", "成绩公布", "自测题", "限时"] },
-  { app: "智慧树", emoji: "🌳", lit: ["智慧树", "知到"], weak: ["见面课", "章节测验", "学习进度"], min: 4 },
+  { app: "智慧树", emoji: "🌳", lit: ["智慧树", "知到", "zhihuishu"],
+    strong: ["见面课", "章节测验", "学习进度"], weak: ["课程", "学分"], min: 4, strict: true },
   { app: "慕课", emoji: "🎓", strong: ["慕课", "MOOC", "mooc"], weak: ["单元测验", "单元作业", "互评", "测验", "考核"], min: 2 },
-  { app: "批改网", emoji: "✍️", lit: ["批改网"], weak: ["相似度", "机器评分", "教师评语", "作文"], min: 4 },
-  { app: "钉钉", emoji: "📌", lit: ["钉钉"], strong: ["DING"], weak: ["考勤打卡", "工作台"], min: 4 },
+  { app: "批改网", emoji: "✍️", lit: ["批改网", "pigai"],
+    strong: ["相似度", "机器评分", "教师评语"], weak: ["作文", "分数"], min: 4, strict: true },
+  { app: "钉钉", emoji: "📌", lit: ["钉钉", "dingtalk"], strong: ["DING", "考勤打卡"], weak: ["工作台"], min: 4, strict: true },
   { app: "企业微信", emoji: "🏢", lit: ["企业微信", "企微"], strong: [], weak: [] },
-  { app: "腾讯会议", emoji: "🎥", lit: ["腾讯会议"], strong: ["会议号"], weak: ["入会", "共享屏幕"], min: 4 },
+  { app: "腾讯会议", emoji: "🎥", lit: ["腾讯会议", "meeting.tencent"], strong: ["会议号"], weak: ["入会", "共享屏幕"], min: 4, strict: true },
   /* 邮件只看「邮件界面自己才有的东西」：正文里出现一个邮箱地址、或写了「主题 / 附件」，都不算邮件 */
   { app: "邮件", emoji: "📧", strong: ["收件箱", "发件箱", "发件人", "收件人", "抄送", "邮件主题", "qq邮箱", "163邮箱", "126邮箱", "网易邮箱", "outlook", "foxmail", "邮件详情"], weak: ["主题", "附件", "邮箱", "邮件"], min: 3 },
   { app: "短信", emoji: "✉️", strong: ["iMessage", "短信"], weak: ["信息", "验证码"], min: 3 }
@@ -620,11 +629,12 @@ function guessApp(text) {
   const hay = raw + "\n" + raw.toLowerCase();
   const scored = [];
   for (const r of APP_RULES) {
-    let score = 0, first = 1e9;
-    for (const k of (r.lit || [])) { const i = hay.indexOf(k); if (i >= 0) { score += 10; if (i < first) first = i; } }
-    for (const k of (r.strong || [])) { const i = hay.indexOf(k); if (i >= 0) { score += 3; if (i < first) first = i; } }
+    let score = 0, first = 1e9, hard = false;
+    for (const k of (r.lit || [])) { const i = hay.indexOf(k); if (i >= 0) { score += 10; hard = true; if (i < first) first = i; } }
+    for (const k of (r.strong || [])) { const i = hay.indexOf(k); if (i >= 0) { score += 3; hard = true; if (i < first) first = i; } }
     for (const k of (r.weak || [])) { const i = hay.indexOf(k); if (i >= 0) { score += 1; if (i < first) first = i; } }
     if (!score) continue;
+    if (r.strict && !hard) continue;      /* 平台类应用必须有硬证据（字面名或专属词），光靠“作业/课件”不算 */
     if (r.min && score < r.min) continue;
     scored.push({ app: r.app, emoji: r.emoji, score, first });
   }
@@ -641,8 +651,9 @@ function guessApp(text) {
 function tidyName(s) {
   let t = String(s || "").replace(/[【】\[\]]/g, "").replace(/[\(（]\s*\d+\s*[\)）]\s*$/, "").replace(/\s+/g, "").trim();
   t = t.replace(/^[<＜‹·•\-—]+/, "");
+  t = t.replace(/^来自/, "").replace(/[“”"「」《》]/g, "");   /* 来自“26心协大家庭”群 → 26心协大家庭群 */
   /* 截图左上角的未读数/返回键会被 OCR 粘到群名前面：「1团支书群」→「团支书群」 */
-  t = t.replace(/^\d(?=[\u4e00-\u9fa5]{2,}(?:群|班)$)/, "");
+  t = t.replace(/^\d(?=[\u4e00-\u9fa5]{1,}(?:群|班)$)/, "");
   return t;
 }
 /* 发布时间：先找“只有时间”的短行（微信截图的时间戳），并跳过截止时间那类句子 */
@@ -695,16 +706,33 @@ function guessSource(text) {
   let m = raw.match(/【([^】\n]{2,22}?(?:群|班|级|通知|公告|家长群))】/);
   if (!m) m = raw.match(/^[^\S\n]*([^\n:：]{2,22}?(?:班级群|班群|通知群|群|班))\s*[\(（]?\s*\d*\s*[\)）]?[^\S\n]*$/m);
   if (!m) m = raw.match(/(?:群名|群聊|群名称|来自)\s*[:：]\s*([^\n:：]{2,22})/);
+  if (!m) m = raw.match(/来自\s*[“"《「]?\s*([^"”》」\n:：]{2,20}?)\s*[”"》」]?\s*群/);   /* QQ 私聊顶部：来自“26心协大家庭”群 */
   if (m) out.group = tidyName(m[1]);
   if (!out.group) {
     const head = raw.split(/\n/).slice(0, 4).join("\n");
     for (const p of PLAT_NAMES) if (head.indexOf(p) >= 0) { out.group = p; break; }
   }
+  /* 聊天窗口标题：「1 毛中特 机器人251-253 自255(119)」「静园拼豆(17)」——括号里是人数 */
+  if (!out.group) {
+    for (const ln of raw.split(/\n/).slice(0, 3)) {
+      const m2 = ln.match(/^\s*(?:\d{1,3}\s+)?(.{2,26}?)\s*[\(（]\s*\d{1,4}\s*[\)）]\s*$/);
+      if (m2 && !/^\d+$/.test(m2[1])) { out.group = m2[1].trim().slice(0, 24); break; }
+    }
+  }
   if (!out.group && ga.app && !/^(邮件|短信)$/.test(ga.app)) out.group = ga.app;
   /* 发送人：行首「昵称：」，或 QQ 群那种「管理员 群名片」，排除时间、平台名、字段名 */
   const lines = raw.split(/\n/).slice(0, 18);
-  const roleRe = /^\s*(?:辅导员|班主任|老师|班长|助教|发布人|发送人|发送者|发布者|发件人|收件人|管理员|群管理|群主)\s*(?:[:：]\s*|\s+)([\u4e00-\u9fa5A-Za-z][\u4e00-\u9fa5A-Za-z0-9_\-]{0,9})/;
   const badName = /^(\d|课|作业|实验|通知|截止|时间|地点|内容|备注|发布|发送|来源|群|班|科目|课程|辅导员|班主任|老师|附件|主题|文件|要求|说明|注意|收件|发件|抄送|全体|得分|成绩|总分|分数|满分|批改|公布|提交|进入|立即|状态|类型|评阅|互评|剩余)/;
+  /* 「群主 徐晓蕾 13912269940」「群主 机器人 251孙华章」：群主/管理员后面的整段就是群名片 */
+  if (/^(QQ|微信|聊天)/.test(ga.app || "")) {
+    for (const ln of lines) {
+      const m3 = ln.match(/^\s*(?:群主|群管理员|群管理|管理员)\s+(.{2,24})$/);
+      if (!m3) continue;
+      const v = m3[1].replace(/1[3-9]\d{9}/g, "").replace(/\s+/g, "").trim();
+      if (v.length >= 2 && !badName.test(v)) { out.sender = v.slice(0, 12); break; }
+    }
+  }
+  const roleRe = /^\s*(?:辅导员|班主任|老师|班长|助教|发布人|发送人|发送者|发布者|发件人|收件人)\s*(?:[:：]\s*|\s+)([\u4e00-\u9fa5A-Za-z][\u4e00-\u9fa5A-Za-z0-9_\-]{0,9})/;
   for (const ln of lines) {
     const r = ln.match(roleRe);
     if (!r) continue;
@@ -723,6 +751,13 @@ function guessSource(text) {
     if (PLAT_NAMES.indexOf(name) >= 0) continue;
     out.sender = name;
     break;
+  }
+  /* 「王红梅创建于 26/12/14 13:28」这类：创建人就是发布人 */
+  if (!out.sender) {
+    for (const ln of lines) {
+      const m = ln.match(/^([\u4e00-\u9fa5A-Za-z][\u4e00-\u9fa5A-Za-z0-9_\-]{1,8})\s*(?:创建于|发布于|发表于|发送于)/);
+      if (m && !badName.test(m[1]) && PLAT_NAMES.indexOf(m[1]) < 0) { out.sender = m[1]; break; }
+    }
   }
   /* 微信群里昵称常单独一行，如「张老师」「李助教」 */
   if (!out.sender) {
@@ -2279,7 +2314,7 @@ $("#ocrFile").addEventListener("change", async e => {
 });
 
 /* ================= 版本与更新 ================= */
-const BUILD = "2026-12-14.21";
+const BUILD = "2026-12-14.22";
 (function paintBuild() {
   const el = $("#buildLabel"), vt = $("#verText");
   if (el) el.textContent = "版本 " + BUILD;
