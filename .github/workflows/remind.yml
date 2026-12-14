@@ -39,8 +39,15 @@ jobs:
           git config user.email "plan-bot@users.noreply.github.com"
           if [ -n "$(git status --porcelain state.json)" ]; then
             git add state.json
-            git commit -m "chore: 更新已发送记录"
-            git push
+            git commit -m "chore: 更新提醒状态"
+            # 推送失败（比如刚巧有别的新提交）时先 rebase 再重试，避免状态丢失导致重复推送
+            ok=0
+            for i in 1 2 3; do
+              if git push; then ok=1; break; fi
+              git pull --rebase origin main || true
+              sleep 2
+            done
+            if [ "$ok" != "1" ]; then echo "state.json 推送失败（下一轮会重新计算）"; fi
           else
             echo "状态无变化"
           fi
