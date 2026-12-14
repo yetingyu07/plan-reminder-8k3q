@@ -1,27 +1,39 @@
 /**
  * 计划提醒 - 云端定时器（GitHub Actions 每 5 分钟跑一次）
- *   1. 连上 MQTT 服务器，把各房间的保留消息收一遍：
- *        planroom/<房间号>/item/<id>   计划（删除=墓碑 {__tomb:true}）
- *        planroom/<房间号>/conf        房间的提醒点设置 {reminders:[分钟…]}
- *        planroom/<房间号>/sub/<设备>   每台手机的 Web Push 订阅
- *        planroom/<房间号>/cmd/test    有人在 App 里点了「测试推送」
- *   2. 跟云端数据库里的备份（plans / push_subs 表）对一遍：
- *        服务器上丢了的保留消息补发回去（自愈）；DB 里没有的补记进去（持久化）
- *   3. 算哪些提醒点到时间了 / 有没有测试请求，用 Web Push 推给该房间「所有」订阅的设备
- *   4. 已发送记录写在 state.json，避免重复；处理完测试请求把保留消息清掉
+ * 同步通道：ntfy.sh 事件流（匿名 HTTPS，免账号）。公共 MQTT 的保留消息已不可靠，改成「事件流 + 定时快照」：
+ *   planx-reg              房间注册表：{t:"reg",top,at} 房间登记 / {t:"clear",top,at} 房间解散
+ *   planx-<top>            某个房间的事件流（消息约保留 12 小时；top 是房间号的哈希，不直接暴露房间号）：
+ *       {t:"it",d:{…计划…},at,by,dev}   {t:"del",id,at,by,dev}   {t:"conf",reminders,at,by,dev}
+ *       {t:"sub",dev,name,sub,at}        {t:"test",id,at,by,dev}  {t:"member",dev,name,plat,seenAt}  {t:"bye",dev}
+ *       {t:"hello",dev,name,at}          {t:"snap",items,tombs,conf,members,at}   全量快照（定时器写）
+ *       {t:"batch",evs:[…]}  {t:"chunk",seq,part,n,data}  批量 / 分片（超过 4KB 的事件）
+ * 每轮：
+ *   1. 读注册表 + state.rooms + 数据库备份里出现过的房间 → 这轮要处理的房间列表
+ *   2. 逐房间拉最近 12 小时事件，跟数据库备份（长期存储）合并成当前全量状态
+ *   3. 算到点的提醒 / 测试请求 → Web Push 推给房间里「所有」订阅的设备
+ *   4. 状态有变（限频 15 分钟）或快照超过 6 小时没刷新 → 写一份全量快照 snap 回房间，新设备/重装的手机靠它恢复
+ *   5. 全量状态写回数据库备份；已发送记录写 state.json，避免重复
  */
 import fs from "node:fs";
+import crypto from "node:crypto";
 import webpush from "web-push";
-import mqtt from "mqtt";
 
-const BROKER = process.env.MQTT_URL || "mqtt://broker.emqx.io:1883";
+const NTFY = (process.env.NTFY_BASE || "https://ntfy.sh").replace(/\/$/, "");
+const REG_TOPIC = process.env.NTFY_REG || "planx-reg";
+const ROOM_PFX = "planx-";
 const CLOUD_EP = process.env.CLOUD_ENDPOINT || "https://plan-reminder-81493.app.workbuddy.host";
 const CLOUD_KEY = process.env.CLOUD_KEY || "wbpk_Vc88S5ERMATNNHo2WaxRRq_onT2fd2w4WF03DgMDfd8LmLJCTHwycXd";
-const PREFIX = "planroom/";
-const STATE = "state.json";
+const STATE = process.env.STATE_FILE || "state.json";
+const SKIP_DB = String(process.env.SKIP_DB || "").toLowerCase() === "true";
 const WINDOW_MIN = 40;      // 覆盖 Actions 可能的延迟
 const KEEP_DAYS = 3;        // 已发送记录保留天数
-const COLLECT_MS = Number(process.env.COLLECT_MS || 5000);
+const DEAD_DAYS = 30;       // 失效订阅保留天数
+const SNAP_MS = 6 * 3600e3; // 快照最长多久刷新一次（ntfy 消息 12 小时过期，留足余量）
+const SNAP_MIN_GAP = 15 * 60e3; // 状态变化时写快照的最小间隔
+const HELLO_GAP = 2 * 60e3; // 有新设备进来时写快照的最小间隔
+const MSG_BYTES = 3900;     // 单条消息上限（ntfy 是 4KB，留点余量）
+const CHUNK_BYTES = 2600;   // 分片大小
+const TOP_RE = /^[0-9a-f]{24}$/;   // 房间 top：房间号 SHA-256 的前 24 位十六进制（v32 旧房间的 6 位编号不符合，会被当过期数据清掉）
 const DRY = String(process.env.DRY || "").toLowerCase() === "true";
 
 const PUB = process.env.VAPID_PUBLIC_KEY || "";
@@ -57,6 +69,83 @@ function human(mins, ev) {
 function itemTime(o) {
   return Number(o && (o.syncAt || o.updatedAt || o.createdAt)) || 0;
 }
+function str(s, n) { return String(s == null ? "" : s).slice(0, n); }
+
+/* ---------- ntfy.sh 读写 ---------- */
+function bytesOf(s) {
+  let n = 0;
+  for (const ch of s) {
+    const c = ch.codePointAt(0);
+    n += c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4;
+  }
+  return n;
+}
+function chunkStr(s, maxBytes) {
+  const out = [];
+  let cur = "", curB = 0;
+  for (const ch of s) {
+    const c = ch.codePointAt(0);
+    const b = c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4;
+    if (curB + b > maxBytes && cur) { out.push(cur); cur = ""; curB = 0; }
+    cur += ch; curB += b;
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+async function ntfyFetch(url, opts, tries = 3) {
+  let lastErr = null;
+  for (let i = 0; i < tries; i++) {
+    try {
+      const r = await fetch(url, Object.assign({ signal: AbortSignal.timeout(20000) }, opts || {}));
+      if (r.ok) return r;
+      if (r.status === 429) {
+        const wait = Number(r.headers.get("retry-after")) || 8;
+        lastErr = new Error(`ntfy 限流（429，${wait}s 后重试）`);
+        await sleep(Math.min(wait, 20) * 1000);
+        continue;
+      }
+      lastErr = new Error(`ntfy 返回 ${r.status}`);
+    } catch (e) {
+      lastErr = e;
+      await sleep(1200 * (i + 1));
+    }
+  }
+  throw lastErr || new Error("ntfy 请求失败");
+}
+async function ntfyPoll(topic) {
+  const r = await ntfyFetch(`${NTFY}/${topic}/json?poll=1&since=all`);
+  const txt = await r.text();
+  const out = [];
+  for (const line of txt.split("\n")) {
+    const s = line.trim();
+    if (!s) continue;
+    let j = null;
+    try { j = JSON.parse(s); } catch { continue; }
+    if (!j || j.event !== "message" || typeof j.message !== "string") continue;
+    let msg = null;
+    try { msg = JSON.parse(j.message); } catch { continue; }
+    if (!msg || typeof msg !== "object") continue;
+    out.push({ time: (Number(j.time) || 0) * 1000, msg });
+  }
+  return out;
+}
+async function ntfyPost(topic, text) {
+  const r = await ntfyFetch(`${NTFY}/${topic}`, { method: "POST", body: text });
+  return r.status;
+}
+async function ntfySendEvent(topic, obj) {
+  const js = JSON.stringify(obj);
+  if (bytesOf(js) <= MSG_BYTES) { await ntfyPost(topic, js); return 1; }
+  const parts = chunkStr(js, CHUNK_BYTES);
+  const seq = "s" + now.toString(36) + Math.random().toString(36).slice(2, 8);
+  let n = 0;
+  for (let i = 0; i < parts.length; i++) {
+    const wrapper = { t: "chunk", seq, part: i, n: parts.length, data: parts[i], at: Number(obj.at) || now, dev: "timer" };
+    await ntfyPost(topic, JSON.stringify(wrapper));
+    n++;
+  }
+  return n;
+}
 
 /* ---------- 0. 云端数据库备份（App 访问不了这个库，只有定时器用；不含 Origin 头，服务端放行） ---------- */
 const dbHeaders = { "x-wb-webapp-access-key": CLOUD_KEY, "Accept": "application/json", "Content-Type": "application/json" };
@@ -82,138 +171,234 @@ async function dbDelete(table, query) {
   if (!r.ok) throw new Error(`${table} 删除失败 ${r.status}`);
 }
 
-/* ---------- 1. 从 MQTT 服务器收保留消息 ---------- */
-async function collect() {
-  const client = mqtt.connect(BROKER, {
-    clientId: "planbot_" + Math.random().toString(16).slice(2, 10),
-    clean: true, keepalive: 30, connectTimeout: 15000, reconnectPeriod: 0
-  });
-  const rooms = {};
-  await new Promise((resolve, reject) => {
-    const t = setTimeout(() => reject(new Error("连接 MQTT 超时")), 20000);
-    client.once("connect", () => { clearTimeout(t); resolve(); });
-    client.once("error", (e) => { clearTimeout(t); reject(e); });
-  });
-  client.on("message", (topic, buf) => {
-    const payload = buf ? buf.toString("utf8") : "";
-    if (!payload) return;                           /* 空消息 = 保留消息被清除 */
-    const t = String(topic);
-    if (!t.startsWith(PREFIX)) return;
-    const parts = t.slice(PREFIX.length).split("/");
-    const code = parts[0];
-    if (!code) return;
-    const room = rooms[code] || (rooms[code] = { items: {}, subs: {}, conf: null, test: null });
-    try {
-      if (parts[1] === "item" && parts[2]) room.items[parts[2]] = JSON.parse(payload);
-      else if (parts[1] === "sub" && parts[2]) { const s = JSON.parse(payload); if (s && s.sub && s.sub.endpoint && s.sub.keys) room.subs[parts[2]] = s; }
-      else if (parts[1] === "conf") room.conf = JSON.parse(payload);
-      else if (parts[1] === "cmd" && parts[2] === "test") room.test = JSON.parse(payload);
-    } catch { /* 单条脏数据跳过 */ }
-  });
-  await new Promise((resolve, reject) => {
-    client.subscribe(PREFIX + "#", { qos: 0 }, (err) => (err ? reject(err) : resolve()));
-  });
-  await sleep(COLLECT_MS);                          /* 等保留消息都到齐 */
-  return { client, rooms };
-}
-
-/* ---------- 2. 读云端备份、跟服务器状态合并 ---------- */
-const state = readJSON(STATE, { sent: {} });
+/* ---------- 1. 读状态 + 云端备份 ---------- */
+const state = readJSON(STATE, {});
 if (!state.sent) state.sent = {};
+if (!state.rooms) state.rooms = {};
+if (!state.dead) state.dead = {};
 
-const dbBkRooms = {};
-let dbOk = true;
-try {
-  const [plans, subs] = await Promise.all([
-    dbGet("plans", "select=id,room_code,data,updated_at"),
-    dbGet("push_subs", "select=device_id,room_code,member_name,endpoint,keys,updated_at")
-  ]);
-  for (const row of plans || []) {
-    const code = row.room_code, r = dbBkRooms[code] || (dbBkRooms[code] = { items: {}, subs: {}, conf: null });
-    if (String(row.id).startsWith("#conf#")) r.conf = row.data; else if (row.data) r.items[row.id] = row.data;
+const dbBkRooms = {};      /* top → { items:{id:data}, subs:{dev:{…}}, conf } */
+let dbOk = !SKIP_DB;
+if (!SKIP_DB) {
+  try {
+    const [plans, subs] = await Promise.all([
+      dbGet("plans", "select=id,room_code,data,updated_at"),
+      dbGet("push_subs", "select=device_id,room_code,member_name,endpoint,keys,updated_at")
+    ]);
+    for (const row of plans || []) {
+      const code = row.room_code;
+      if (!code) continue;
+      const r = dbBkRooms[code] || (dbBkRooms[code] = { items: {}, subs: {}, conf: null });
+      if (String(row.id).startsWith("#conf#")) r.conf = row.data; else if (row.data) r.items[row.id] = row.data;
+    }
+    for (const row of subs || []) {
+      if (!row.room_code || !row.endpoint) continue;
+      const r = dbBkRooms[row.room_code] || (dbBkRooms[row.room_code] = { items: {}, subs: {}, conf: null });
+      r.subs[row.device_id] = { dev: row.device_id, name: str(row.member_name, 30), sub: { endpoint: row.endpoint, keys: row.keys }, at: Number(row.updated_at) || 0 };
+    }
+  } catch (e) {
+    dbOk = false;
+    log("读取云端备份失败（这轮只用事件流状态，不写备份）：" + (e && e.message || e));
   }
-  for (const row of subs || []) {
-    if (!row.room_code || !row.endpoint) continue;
-    const r = dbBkRooms[row.room_code] || (dbBkRooms[row.room_code] = { items: {}, subs: {}, conf: null });
-    r.subs[row.device_id] = { name: row.member_name || "", sub: { endpoint: row.endpoint, keys: row.keys }, at: Number(row.updated_at) || 0 };
-  }
-} catch (e) {
-  dbOk = false;
-  log("读取云端备份失败（这轮只用服务器状态，不写备份）：" + (e && e.message || e));
 }
 
-const collected = process.argv.includes("--no-mqtt") ? { client: null, rooms: {} } : await collect().catch((e) => {
-  log("连接 MQTT 失败：" + (e && e.message || e));
-  return { client: null, rooms: null };
-});
-if (collected.rooms === null) {
-  log("这轮先跳过（下一轮会重试）");
+/* ---------- 2. 读注册表：这轮要处理哪些房间 ---------- */
+let regEvents = [];
+try {
+  regEvents = await ntfyPoll(REG_TOPIC);
+} catch (e) {
+  log("读取房间注册表失败，这轮先跳过（下一轮会重试）：" + (e && e.message || e));
   process.exit(0);
 }
-const client = collected.client;
-const liveRooms = collected.rooms;
-
-const republish = [];      /* [topicSuffix, payloadObj] 要补发到服务器的保留消息 */
-const clearRetained = [];  /* topicSuffix 要清掉的保留消息（失效订阅 / 测试请求） */
-const merged = {};
-
-const codes = new Set([...Object.keys(liveRooms), ...Object.keys(dbBkRooms)]);
-for (const code of codes) {
-  const live = liveRooms[code] || { items: {}, subs: {}, conf: null, test: null };
-  const bk = dbBkRooms[code] || { items: {}, subs: {}, conf: null };
-  const out = { items: {}, subs: {}, conf: null, test: live.test || null };
-
-  /* 计划条目（含删除墓碑）：后改的赢；服务器缺的 / 比备份旧的 → 用备份补发回去 */
-  const ids = new Set([...Object.keys(bk.items || {}), ...Object.keys(live.items || {})]);
-  for (const id of ids) {
-    const a = (live.items || {})[id] || null;
-    const b = (bk.items || {})[id] || null;
-    const ta = a ? itemTime(a) : -1, tb = b ? itemTime(b) : -1;
-    let pick = a, needPub = false;
-    if (!a && b) { pick = b; needPub = true; }                 /* 服务器上没有（可能被清过）→ 补回去 */
-    else if (a && b && tb > ta) { pick = b; needPub = true; }  /* 备份比服务器新 → 用备份覆盖 */
-    if (!pick) continue;
-    out.items[id] = pick;
-    if (needPub) republish.push([`${code}/item/${id}`, pick]);
-  }
-  /* 推送订阅：服务器有就用服务器的，没有就用备份里的补回去 */
-  const devs = new Set([...Object.keys(bk.subs || {}), ...Object.keys(live.subs || {})]);
-  for (const dev of devs) {
-    const a = (live.subs || {})[dev] || null;
-    const b = (bk.subs || {})[dev] || null;
-    if (a) out.subs[dev] = a;
-    else if (b) { out.subs[dev] = b; republish.push([`${code}/sub/${dev}`, b]); }
-  }
-  /* 房间提醒点设置 */
-  const ca = live.conf, cb = bk.conf;
-  const cat = Number(ca && ca.at) || 0, cbt = Number(cb && cb.at) || -1;
-  if (ca && cbt <= cat) out.conf = ca;
-  else if (cb) { out.conf = cb; republish.push([`${code}/conf`, cb]); }
-  else if (ca) out.conf = ca;
-
-  /* 测试请求：只在服务器上有；处理完清掉 */
-  if (out.test) clearRetained.push(`${code}/cmd/test`);
-  merged[code] = out;
+const regAt = {}, clrAt = {};
+for (const e of regEvents) {
+  const ev = e.msg;
+  const top = TOP_RE.test(String(ev.top || "")) ? String(ev.top) : "";
+  if (!top) continue;
+  const at = Number(ev.at) || e.time || 0;
+  if (ev.t === "reg") regAt[top] = Math.max(regAt[top] || 0, at);
+  else if (ev.t === "clear") clrAt[top] = Math.max(clrAt[top] || 0, at);
+}
+const clearedRooms = [];   /* 收到 clear 要彻底丢掉（数据库备份也会被当过期数据删掉）的房间 */
+for (const top of Object.keys(state.rooms)) {
+  if (clrAt[top] && clrAt[top] >= (regAt[top] || 0)) { delete state.rooms[top]; clearedRooms.push(top); }
+}
+for (const top of Object.keys(regAt)) {
+  if (clrAt[top] && clrAt[top] >= regAt[top]) continue;
+  if (!state.rooms[top]) state.rooms[top] = { addedAt: now, lastSnapAt: 0, snapHash: "" };
+}
+/* 数据库里出现过的房间也接着管（定时器自己的长期备份是更可靠的房间名单；已解散的不算） */
+for (const top of Object.keys(dbBkRooms)) {
+  if (state.rooms[top] || (clrAt[top] && clrAt[top] >= (regAt[top] || 0))) continue;
+  if (!TOP_RE.test(top)) continue;
+  state.rooms[top] = { addedAt: now, lastSnapAt: 0, snapHash: "" };
 }
 
-/* ---------- 3. 计算要推的通知 ---------- */
+/* ---------- 3. 逐房间拉事件流，和数据库备份合并 ---------- */
+function pickItem(room, it) {
+  if (!it || !it.id) return;
+  const cur = room.items[it.id];
+  if (!cur) { room.items[it.id] = it; return; }
+  const a = itemTime(cur), b = itemTime(it);
+  if (b > a || (b === a && it.__tomb && !cur.__tomb)) room.items[it.id] = it;
+}
+function mergeConf(room, c) {
+  if (!c || !Array.isArray(c.reminders)) return;
+  const next = {
+    reminders: c.reminders.map(Number).filter((x) => Number.isFinite(x) && x >= 0),
+    at: Number(c.at) || 0,
+    by: str(c.by, 40),
+    dev: str(c.dev, 40)
+  };
+  if (!room.conf || next.at >= (Number(room.conf.at) || 0)) room.conf = next;
+}
+function mergeSub(room, ev) {
+  const s = ev && ev.sub;
+  if (!ev || !ev.dev || !s || !s.endpoint || !s.keys) return;
+  const cur = room.subs[ev.dev];
+  const at = Number(ev.at) || 0;
+  if (!cur || at >= (Number(cur.at) || 0)) {
+    room.subs[ev.dev] = { dev: String(ev.dev), name: str(ev.name, 30), sub: { endpoint: s.endpoint, keys: s.keys }, at };
+  }
+}
+function mergeMember(room, ev) {
+  const id = String(ev.dev || ev.id || "");
+  if (!id) return;
+  const seenAt = Number(ev.seenAt) || Number(ev.at) || 0;
+  const cur = room.members[id];
+  if (!cur || seenAt >= (Number(cur.seenAt) || 0)) room.members[id] = { id, name: str(ev.name, 30), plat: str(ev.plat, 20), seenAt };
+}
+function applyEvent(room, ev, envTime) {
+  if (!ev || typeof ev !== "object") return;
+  const at = Number(ev.at) || envTime || 0;
+  switch (ev.t) {
+    case "batch":
+      for (const sub of Array.isArray(ev.evs) ? ev.evs : []) applyEvent(room, sub, at);
+      return;
+    case "it": {
+      const d = ev.d;
+      if (!d || !d.id || d.__tomb) return;
+      const it = Object.assign({}, d);
+      if (!it.syncAt) it.syncAt = at;
+      if (!it.syncBy && ev.by) it.syncBy = str(ev.by, 40);
+      pickItem(room, it);
+      return;
+    }
+    case "del": {
+      if (!ev.id) return;
+      pickItem(room, { __tomb: true, id: String(ev.id), syncAt: at, syncBy: str(ev.by, 40), _dev: str(ev.dev, 40) });
+      return;
+    }
+    case "conf": mergeConf(room, ev); return;
+    case "sub": {
+      if (!ev.sub || !ev.sub.endpoint) return;
+      if (state.dead[ev.dev] && state.dead[ev.dev].endpoint === ev.sub.endpoint && at <= (Number(state.dead[ev.dev].at) || 0)) return;
+      mergeSub(room, ev);
+      return;
+    }
+    case "member": mergeMember(room, ev); return;
+    case "bye": delete room.members[String(ev.dev || "")]; return;
+    case "hello": room.hellos.push(at); return;
+    case "test": if (ev.id) room.tests.push(ev); return;
+    case "snap": {
+      room.lastSnapAt = Math.max(room.lastSnapAt, at);
+      for (const [id, t] of Object.entries(ev.tombs || {})) pickItem(room, { __tomb: true, id, syncAt: Number(t) || 0, syncBy: "", _dev: str(ev.dev, 40) });
+      for (const it of Array.isArray(ev.items) ? ev.items : []) if (it && it.id && !it.__tomb) pickItem(room, it);
+      if (ev.conf) mergeConf(room, ev.conf);
+      for (const m of Object.values(ev.members || {})) mergeMember(room, m);
+      return;
+    }
+    default: return;
+  }
+}
+function applyChunk(room, ev) {
+  const seq = String(ev.seq || "");
+  const n = Number(ev.n) || 0;
+  const part = Number(ev.part);
+  if (!seq || !(n > 0) || !(part >= 0) || part >= n) return;
+  const c = room.chunks[seq] || (room.chunks[seq] = { n, parts: {}, at: now });
+  c.parts[part] = String(ev.data || "");
+  if (Object.keys(c.parts).length < n) return;
+  let js = "";
+  for (let i = 0; i < n; i++) js += c.parts[i] == null ? "" : c.parts[i];
+  delete room.chunks[seq];
+  let inner = null;
+  try { inner = JSON.parse(js); } catch { return; }
+  applyEvent(room, inner, now);
+}
+function newRoom() {
+  return { items: {}, subs: {}, conf: null, members: {}, tests: [], hellos: [], chunks: {}, lastSnapAt: 0 };
+}
+function buildSnap(room) {
+  const items = [], tombs = {};
+  for (const [id, it] of Object.entries(room.items)) {
+    if (it.__tomb) tombs[id] = itemTime(it);
+    else items.push(it);
+  }
+  const members = {};
+  for (const [id, m] of Object.entries(room.members)) {
+    if (now - (Number(m.seenAt) || 0) <= 15 * 60e3) members[id] = m;
+  }
+  return { t: "snap", items, tombs, conf: room.conf || null, members, at: now, dev: "timer" };
+}
+function snapHash(snap) {
+  const core = {
+    items: snap.items.slice().sort((a, b) => String(a.id).localeCompare(String(b.id))),
+    tombs: Object.fromEntries(Object.entries(snap.tombs).sort((a, b) => a[0].localeCompare(b[0]))),
+    conf: snap.conf
+  };
+  return crypto.createHash("sha1").update(JSON.stringify(core)).digest("hex");
+}
+
+const merged = {};   /* top → 合并后的房间状态 */
+const tops = Object.keys(state.rooms);
+for (let i = 0; i < tops.length; i += 4) {
+  await Promise.all(tops.slice(i, i + 4).map(async (top) => {
+    const room = newRoom();
+    const bk = dbBkRooms[top];
+    if (bk) {
+      for (const [id, it] of Object.entries(bk.items || {})) pickItem(room, it);
+      if (bk.conf) mergeConf(room, bk.conf);
+      for (const s of Object.values(bk.subs || {})) mergeSub(room, s);
+    }
+    try {
+      const events = await ntfyPoll(ROOM_PFX + top);
+      for (const e of events) {
+        if (e.msg.t === "chunk") applyChunk(room, e.msg);
+        else applyEvent(room, e.msg, e.time);
+      }
+    } catch (e) {
+      log(`读取房间 ${top} 的事件流失败（这轮沿用备份，不写快照）：` + (e && e.message || e));
+      room._pollFailed = true;
+    }
+    /* 失效订阅过滤：同一个 endpoint 已被推送服务判定失效（404/410），新的 sub 事件（换了 endpoint）才放行 */
+    for (const [dev, s] of Object.entries(room.subs)) {
+      const d = state.dead[dev];
+      if (d && d.endpoint === s.sub.endpoint && (Number(s.at) || 0) <= (Number(d.at) || 0)) delete room.subs[dev];
+    }
+    /* 过期墓碑不要写进快照（数据库里留 30 天就够） */
+    merged[top] = room;
+  }));
+}
+
+/* ---------- 4. 计算要推的通知 ---------- */
 const jobs = [];
-for (const [code, room] of Object.entries(merged)) {
+for (const [top, room] of Object.entries(merged)) {
   const remind = (room.conf && Array.isArray(room.conf.reminders) && room.conf.reminders.length ? room.conf.reminders : DEFAULT_REMIND)
     .map((x) => Number(x)).filter((x) => Number.isFinite(x) && x >= 0);
 
-  if (room.test && room.test.id) {
-    const key = `${code}|test|${room.test.id}`;
-    if (!state.sent[key]) {
-      jobs.push({
-        code, key,
-        title: "测试推送 ✅",
-        body: `能看到这条，说明「${room.test.by || "舍友"}」发起的群推送通了：房间里所有开了推送的手机都能收到。`,
-        tag: "plan-test",
-        url: "./index.html"
-      });
-    }
-    room.test = null;
+  room.tests.sort((a, b) => (Number(a.at) || 0) - (Number(b.at) || 0));
+  for (const test of room.tests) {
+    if (!test || !test.id) continue;
+    const key = `${top}|test|${test.id}`;
+    if (state.sent[key]) continue;
+    jobs.push({
+      top, key,
+      title: "测试推送 ✅",
+      body: `能看到这条，说明「${test.by || "舍友"}」发起的群推送通了：房间里所有开了推送的手机都能收到。`,
+      tag: "plan-test",
+      url: "./index.html"
+    });
   }
 
   for (const [id, ev] of Object.entries(room.items || {})) {
@@ -222,7 +407,7 @@ for (const [code, room] of Object.entries(merged)) {
     if (!Number.isFinite(start)) continue;
     for (const mins of remind) {
       /* 键里带日期时间：改期后同一条计划会按新时间重新提醒，不会被旧的发送记录挡住 */
-      const key = `${code}|${id}|${ev.date}|${ev.time || ""}|${mins}`;
+      const key = `${top}|${id}|${ev.date}|${ev.time || ""}|${mins}`;
       const trigger = start - mins * 60000;
       if (trigger > now) continue;                       // 还没到
       if (trigger <= now - WINDOW_MIN * 60000) continue; // 太久了，不再补发
@@ -230,10 +415,10 @@ for (const [code, room] of Object.entries(merged)) {
       const label = mins >= 1440 ? "明天的安排" : mins >= 60 ? "还有 " + Math.round(mins / 60) + " 小时" : "快到了";
       const t = ev.time || (ev.isDeadline ? "23:59" : "全天");
       jobs.push({
-        code, key,
+        top, key,
         title: (ev.isDeadline ? "【截止】" : "") + ev.title,
         body: `${label} · ${human(mins, ev)} · ${t}` + (ev.location ? ` · ${ev.location}` : ""),
-        tag: `plan-${code}-${key}`,
+        tag: `plan-${top}-${key}`,
         url: "./index.html"
       });
     }
@@ -242,25 +427,25 @@ for (const [code, room] of Object.entries(merged)) {
 
 const totalSubs = Object.values(merged).reduce((n, r) => n + Object.keys(r.subs || {}).length, 0);
 const totalItems = Object.values(merged).reduce((n, r) => n + Object.values(r.items || {}).filter((x) => x && !x.__tomb).length, 0);
-log(`房间 ${Object.keys(merged).length} 个，计划 ${totalItems} 条，订阅 ${totalSubs} 个，待发送 ${jobs.length} 条，补发保留消息 ${republish.length} 条${DRY ? "（DRY 只打日志不发送）" : ""}`);
+log(`房间 ${Object.keys(merged).length} 个，计划 ${totalItems} 条，订阅 ${totalSubs} 个，待发送 ${jobs.length} 条` + (clearedRooms.length ? `，解散房间 ${clearedRooms.length} 个（${clearedRooms.join("、")}）` : "") + `${DRY ? "（DRY 只打日志不发送）" : ""}`);
 
-/* ---------- 4. 发送 ---------- */
+/* ---------- 5. 发送 ---------- */
 let okCount = 0;
-const dead = [];   /* [code, devId] 失效订阅 */
+const dead = [];   /* [top, dev] 失效订阅 */
 if (jobs.length && !DRY && PUB && PRIV) {
   webpush.setVapidDetails(SUBJ, PUB, PRIV);
   for (const job of jobs) {
-    const room = merged[job.code];
+    const room = merged[job.top];
     const entries = Object.entries((room && room.subs) || {});
     for (const [dev, s] of entries) {
       try {
         await webpush.sendNotification(s.sub, JSON.stringify({ title: job.title, body: job.body, tag: job.tag, url: job.url }), { TTL: 3600, urgency: "high" });
         okCount++;
-        log(`已发送：${job.title} → 房间 ${job.code} 设备 ${dev}（${s.name || "?"}）`);
+        log(`已发送：${job.title} → 房间 ${job.top} 设备 ${dev}（${s.name || "?"}）`);
       } catch (err) {
         const status = err && err.statusCode;
-        log(`发送失败（房间 ${job.code} 设备 ${dev}，${status || (err && err.message)}）：${job.title}`);
-        if (status === 404 || status === 410) dead.push([job.code, dev]);
+        log(`发送失败（房间 ${job.top} 设备 ${dev}，${status || (err && err.message)}）：${job.title}`);
+        if (status === 404 || status === 410) dead.push([job.top, dev]);
       }
     }
     if (!DRY) state.sent[job.key] = now;
@@ -269,68 +454,93 @@ if (jobs.length && !DRY && PUB && PRIV) {
   log("缺少 VAPID 密钥（secrets 未配置），这轮没发送");
   for (const job of jobs) log(`  [未发] ${job.title} · ${job.body}`);
 } else if (DRY) {
-  for (const job of jobs) log(`  [DRY] 房间 ${job.code} · ${job.title} · ${job.body}`);
+  for (const job of jobs) log(`  [DRY] 房间 ${job.top} · ${job.title} · ${job.body}`);
+}
+for (const [top, dev] of dead) {
+  const room = merged[top];
+  if (room) {
+    const s = room.subs[dev];
+    state.dead[dev] = { endpoint: s ? s.sub.endpoint : "", at: now };
+    delete room.subs[dev];
+  }
 }
 
-/* 失效订阅：从备份删掉，并清掉服务器上的保留消息 */
-for (const [code, dev] of dead) {
-  if (merged[code]) delete merged[code].subs[dev];
-  clearRetained.push(`${code}/sub/${dev}`);
-}
-
-/* ---------- 5. 写回：清理过期记录 + 同步云端备份 + 补发 / 清理保留消息 ---------- */
+/* ---------- 6. 写回：清理过期记录 + 写快照 + 同步云端备份 ---------- */
 const cutoff = now - KEEP_DAYS * 86400000;
 for (const k of Object.keys(state.sent)) if (state.sent[k] < cutoff) delete state.sent[k];
+for (const top of clearedRooms) for (const k of Object.keys(state.sent)) if (k.startsWith(top + "|")) delete state.sent[k];
+for (const dev of Object.keys(state.dead)) if ((Number(state.dead[dev].at) || 0) < now - DEAD_DAYS * 86400000) delete state.dead[dev];
 
-const tombCut = now - 30 * 86400000;    /* 删除墓碑在备份里留 30 天，够旧设备重连时被挡住 */
+const tombCut = now - 30 * 86400000;    /* 删除墓碑在快照/备份里留 30 天，够旧设备重连时被挡住 */
+const snaps = [];   /* [top, snap, hash] 要写回房间的全量快照 */
+for (const [top, room] of Object.entries(merged)) {
+  if (room._pollFailed) continue;
+  const snap = buildSnap(room);
+  const hash = snapHash(snap);
+  const meta = state.rooms[top] || (state.rooms[top] = { addedAt: now, lastSnapAt: 0, snapHash: "" });
+  const lastSnapAt = Math.max(Number(meta.lastSnapAt) || 0, room.lastSnapAt);
+  const age = now - lastSnapAt;
+  const changed = hash !== meta.snapHash;
+  const helloNew = room.hellos.some((h) => h > lastSnapAt && now - h < 12 * 3600e3);
+  const due = changed || age > SNAP_MS;
+  const allowed = age > SNAP_MS || (age > SNAP_MIN_GAP) || (helloNew && age > HELLO_GAP);
+  if (due && allowed) {
+    snaps.push([top, snap, hash]);
+    log(`写快照：房间 ${top}（${snap.items.length} 条计划，${Object.keys(snap.tombs).length} 个墓碑）` + (changed ? "" : "（超时刷新）"));
+  }
+}
+
 if (!DRY) {
-  if (client) {
-    for (const [suffix, payload] of republish) {
-      await new Promise((res) => client.publish(PREFIX + suffix, JSON.stringify(payload), { qos: 0, retain: true }, () => res()));
+  for (const [top, snap, hash] of snaps) {
+    try {
+      const msgs = await ntfySendEvent(ROOM_PFX + top, snap);
+      state.rooms[top].lastSnapAt = now;
+      state.rooms[top].snapHash = hash;
+      if (msgs > 1) log(`  快照分 ${msgs} 条发出`);
+    } catch (e) {
+      log(`写快照失败（房间 ${top}，下一轮再试）：` + (e && e.message || e));
     }
-    for (const suffix of clearRetained) {
-      await new Promise((res) => client.publish(PREFIX + suffix, "", { qos: 0, retain: true }, () => res()));
-    }
-    await sleep(300);
   }
   if (dbOk) {
     try {
-      /* 5a. 计划 + 提醒点设置 写进 plans 表（conf 用 #conf#房间号 当 id） */
+      /* 6a. 计划 + 提醒点设置 写进 plans 表（conf 用 #conf#房间号 当 id） */
       const planRows = [], confRows = [];
       const keepIds = new Set();
-      for (const [code, room] of Object.entries(merged)) {
+      for (const [top, room] of Object.entries(merged)) {
+        if (room._pollFailed) continue;
         for (const [id, it] of Object.entries(room.items || {})) {
           if (!it) continue;
           if (it.__tomb && itemTime(it) < tombCut) continue;
           keepIds.add(id);
-          planRows.push({ id, room_code: code, data: it, updated_at: itemTime(it) || now, updated_by: String(it.syncBy || "").slice(0, 40), device_id: String(it._dev || "").slice(0, 40) });
+          planRows.push({ id, room_code: top, data: it, updated_at: itemTime(it) || now, updated_by: str(it.syncBy, 40), device_id: str(it._dev, 40) });
         }
         if (room.conf) {
-          const cid = "#conf#" + code; keepIds.add(cid);
-          confRows.push({ id: cid, room_code: code, data: room.conf, updated_at: Number(room.conf.at) || now, updated_by: String(room.conf.by || "").slice(0, 40), device_id: "" });
+          const cid = "#conf#" + top; keepIds.add(cid);
+          confRows.push({ id: cid, room_code: top, data: room.conf, updated_at: Number(room.conf.at) || now, updated_by: str(room.conf.by, 40), device_id: "" });
         }
       }
       await dbUpsert("plans", planRows.concat(confRows));
-      /* 清掉 DB 里已经不在合并结果里的旧行（被淘汰的墓碑 / 已解散的空房间） */
+      /* 清掉 DB 里已经不在合并结果里的旧行（被淘汰的墓碑 / 已解散 / v32 旧房间） */
       const stale = [];
-      for (const [code, r] of Object.entries(dbBkRooms)) {
+      for (const [top, r] of Object.entries(dbBkRooms)) {
         for (const id of Object.keys(r.items || {})) if (!keepIds.has(id)) stale.push(id);
-        if (r.conf && !keepIds.has("#conf#" + code)) stale.push("#conf#" + code);
+        if (r.conf && !keepIds.has("#conf#" + top)) stale.push("#conf#" + top);
       }
-      if (stale.length) await dbDelete("plans", "id=in.(" + stale.map((x) => '"' + String(x).replace(/"/g, "") + '"').join(",") + ")");
+      if (stale.length) await dbDelete("plans", "id=in.(" + stale.map((x) => encodeURIComponent('"' + String(x).replace(/"/g, "") + '"')).join(",") + ")");
 
-      /* 5b. 推送订阅写进 push_subs 表；失效的删掉 */
+      /* 6b. 推送订阅写进 push_subs 表；失效的删掉 */
       const subRows = [];
       const keepSub = new Set();
-      for (const [code, room] of Object.entries(merged)) {
+      for (const [top, room] of Object.entries(merged)) {
+        if (room._pollFailed) continue;
         for (const [dev, s] of Object.entries(room.subs || {})) {
-          const row = { device_id: dev, room_code: code, member_name: String(s.name || "").slice(0, 30), endpoint: s.sub.endpoint, keys: s.sub.keys, updated_at: Number(s.at) || now };
-          subRows.push(row); keepSub.add(dev);
+          subRows.push({ device_id: dev, room_code: top, member_name: str(s.name, 30), endpoint: s.sub.endpoint, keys: s.sub.keys, updated_at: Number(s.at) || now });
+          keepSub.add(dev);
         }
       }
       await dbUpsert("push_subs", subRows);
       const staleSubs = [];
-      for (const r of Object.values(dbBkRooms)) for (const dev of Object.keys(r.subs || {})) if (!keepSub.has(dev)) staleSubs.push(dev);
+      for (const [top, r] of Object.entries(dbBkRooms)) for (const dev of Object.keys(r.subs || {})) if (!keepSub.has(dev)) staleSubs.push(dev);
       for (const dev of new Set(staleSubs)) await dbDelete("push_subs", "device_id=eq." + encodeURIComponent(dev));
     } catch (e) {
       log("写入云端备份失败：" + (e && e.message || e));
@@ -338,5 +548,4 @@ if (!DRY) {
   }
   fs.writeFileSync(STATE, JSON.stringify(state, null, 2) + "\n");
 }
-if (client) { try { await client.endAsync(); } catch { try { client.end(true); } catch {} } }
-log(`完成：成功 ${okCount} 次，失效订阅 ${dead.length} 个${DRY ? "（DRY）" : ""}`);
+log(`完成：成功 ${okCount} 次，失效订阅 ${dead.length} 个，快照 ${snaps.length} 个${DRY ? "（DRY）" : ""}`);
