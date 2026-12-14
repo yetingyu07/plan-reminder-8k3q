@@ -1,5 +1,5 @@
 {
-  "updatedAt": 1797248753135,
+  "updatedAt": 1797248781235,
   "subs": [
     {
       "endpoint": "https://web.push.apple.com/QNnP0_OJh2D278Le9_o7wpmKGrFWH0ZwaS1V3Ys4zfBOCPT4arV5AzK7VZePopsPp6TTKQk-ovaYnaOSRGMeBzyZrfuonOgUMO32GsSlb7QxRQ6H7bZeFMa_W4e0OpIF2uQETFoVQ-KOeYh4EAZOmTaMVwBn2GBwoCygQIoJTOw",
@@ -10,5 +10,78 @@
       }
     }
   ],
-  "events": []
+  "events": [
+    {
+      "id": "mxn7icrw1ph59",
+      "title": "交团员民主评议附件1",
+      "date": "2026-12-15",
+      "time": "",
+      "location": "",
+      "isDeadline": true,
+      "reminders": [
+        1440,
+        120
+      ]
+    },
+    {
+      "id": "mxn7icrwc711f",
+      "title": "交民主评议纸质表",
+      "date": "2026-12-19",
+      "time": "",
+      "location": "11号教学楼705鞠老师处",
+      "isDeadline": true,
+      "reminders": [
+        1440,
+        120
+      ]
+    },
+    {
+      "id": "mxn7icrwb62mq",
+      "title": "完成年度团籍注册",
+      "date": "2026-12-30",
+      "time": "",
+      "location": "",
+      "isDeadline": true,
+      "reminders": [
+        1440,
+        120
+      ]
+    },
+    {
+      "id": "mxn7icrwf4uxc",
+      "title": "交优秀团支部总结",
+      "date": "2026-12-19",
+      "time": "",
+      "location": "",
+      "isDeadline": true,
+      "reminders": [
+        1440,
+        120
+      ]
+    },
+    {
+      "id": "mxn7if8enf9g5",
+      "title": "举办12月主题团日活动",
+      "date": "2026-12-20",
+      "time": "",
+      "location": "",
+      "isDeadline": true,
+      "reminders": [
+        1440,
+        120
+      ]
+    },
+    {
+      "id": "mxn7if8e7x1qf",
+      "title": "交团日活动附件和照片",
+      "date": "2026-12-20",
+      "time": "",
+      "location": "",
+      "isDeadline": true,
+      "reminders": [
+        1440,
+        120
+      ]
+    }
+  ]
 }
