@@ -172,6 +172,7 @@ nav.tabbar svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width
 <div class="sheet" id="sheet"><div class="mask"></div><div class="panel" id="sheetPanel"></div></div>
 <div class="toast" id="toast"></div>
 
+<script src="parser.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-cloud-sdk@dev/lib/index.global.js"></script>
 <script>
 /* ================= 云服务配置 ================= */
@@ -276,7 +277,7 @@ const SYS = () => `你是日程提取助手。从用户粘贴的群聊消息中�
 2. 只有日期没有具体时间的，time 返回空字符串，不要编造时间。
 3. 出现"X前交""截止到""截至""报名截止"等，isDeadline 设为 true，日期取截止日。
 4. location：明确写了地点（教室、会议室、实验楼A302、线上腾讯会议等）才填，否则空。
-5. title：一句话概括事项，不超过 18 个字，不要带时间地点。
+5. title 必须是"动宾短语"式概括，像"交实验报告""开班会""拍毕业照""填奖学金申请表"这样，6 到 14 个字；不要照抄原句、不要截断半句话、不要带时间地点、不要带"请/各位/记得"这类词；一句话里有多件事就拆成多条。
 6. note：补充要求（带什么材料、注意事项），没有就空。
 7. 只提取真实存在的事项，不要凭空补充；消息里的问候、表情、与日程无关的闲聊忽略。
 只输出 JSON，格式：
@@ -299,16 +300,21 @@ async function aiParse(text) {
   if (!cloud) throw new Error("云服务未就绪，请检查网络后刷新");
   const model = await pickModel();
   let answer = "", reasoning = "";
-  const stream = await cloud.llm.chat.completions.create({
+  const body = {
     model,
     messages: [
       { role: "system", content: SYS() },
       { role: "user", content: "消息内容：\n" + text.slice(0, 6000) }
     ],
     stream: true,
-    temperature: 0.1,
-    response_format: { type: "json_object" }
-  });
+    temperature: 0.1
+  };
+  let stream;
+  try {
+    stream = await cloud.llm.chat.completions.create({ ...body, response_format: { type: "json_object" } });
+  } catch (e1) {
+    stream = await cloud.llm.chat.completions.create(body);
+  }
   for await (const chunk of stream) {
     const d = chunk.choices && chunk.choices[0] && chunk.choices[0].delta;
     if (d && d.content) answer += d.content;
@@ -428,19 +434,19 @@ $("#aiBtn").addEventListener("click", async () => {
   const btn = $("#aiBtn");
   btn.disabled = true; btn.innerHTML = '<span class="spin"></span>识别中…';
   try {
-    let list;
+    let list, engine = "ai";
     try { list = await aiParse(text); }
     catch (err) {
       console.warn(err);
-      list = ruleParse(text);
+      engine = "local";
+      list = parsePlan(text).map(e => ({ ...e, id: uid() }));
       if (!list.length) throw err;
-      toast("AI 暂时不可用，已用本地规则识别，请核对");
     }
     parsed = list;
     if (!parsed.length) { toast("没识别出事项，试试把时间和地点写清楚"); return; }
     renderParsed();
     window.scrollTo({ top: 0, behavior: "smooth" });
-    toast("识别到 " + parsed.length + " 项，核对后加入计划");
+    toast("识别到 " + parsed.length + " 项" + (engine === "local" ? "（本地引擎）" : "") + "，核对后加入计划");
   } catch (err) {
     const msg = (err && (err.message || err.error && err.error.message)) || "识别失败";
     toast(/login|auth/i.test(msg) ? "需要登录才能用 AI" : "识别失败：" + msg.slice(0, 40), 3000);

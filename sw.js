@@ -1,6 +1,6 @@
 /* 计划提醒 - Service Worker（离线外壳 + 后续推送预留） */
-const VERSION = "plan-v1";
-const SHELL = ["./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png"];
+const VERSION = "plan-v2";
+const SHELL = ["./index.html", "./parser.js", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
